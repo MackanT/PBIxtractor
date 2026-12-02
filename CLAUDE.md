@@ -1218,10 +1218,9 @@ pipeline and CLI on the anonymised sample data.
 
 ## Conventions
 - black/ruff, line length 100, py311 target. Google-style docstrings with Args/Returns.
-  The code is not black-formatted yet (black 24.10 to 26 each want to reformat about 49 files at
-  `v2.0.0`; spec core-split S-7): a formatting-only PR (black 26 over src and tests, its commit
-  in `.git-blame-ignore-revs`) follows 2.1.0. Until then a black check passes when it lists no
-  file beyond `main`'s (so a new file, or one black accepts today, must stay black-clean).
+  `black --check src tests` passes (black 26, the lock's version). The one formatting-only
+  commit is listed in `.git-blame-ignore-revs` (GitHub's blame skips it; locally:
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs`).
 - New config belongs in `data/data.yaml`, not in Python constants.
 - Don't commit anything in `output/` or `Input/` (both gitignored; regression config and
   baselines live there and may contain client data).
