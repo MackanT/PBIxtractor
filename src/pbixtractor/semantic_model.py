@@ -18,7 +18,8 @@ from typing import Optional
 
 import pandas as pd
 
-from .m_sources import NATIVE_SQL, m_sources, sql_tables
+from .m_sources import NATIVE_SQL, SourceLocation, m_sources, sql_locations, sql_tables
+from .m_sources import source_locations as m_source_locations
 from .tmdl import find_tmdl_folder, read_tmdl_folder
 
 # Columns of Tabular Editor's ExportProperties TSV, as consumed by run_cmd()
@@ -157,6 +158,27 @@ class Partition:
             return self.source_type, ""
         connector, objects = m_sources(self.expression, self.queries, self.table)
         return connector, ", ".join(objects)
+
+    def source_locations(self) -> list[SourceLocation]:
+        """
+        Where this partition's source objects live (server, database, schema, item, path).
+
+        Returns:
+            An M partition: m_sources.source_locations() of its query; a calculated table: none;
+            a Direct Lake entity: its schema and item (connector "Direct Lake"); a legacy SQL
+            query partition: its tables (connector "SQL query"), without a server.
+        """
+        if self.source_type == "entity":
+            return [
+                SourceLocation(
+                    "Direct Lake", schema=self.schema_name or None, item=self.entity_name or None
+                )
+            ]
+        if self.source_type == "query":
+            return sql_locations(self.expression, "SQL query")
+        if self.source_type != "m":  # calculated tables, policy ranges
+            return []
+        return m_source_locations(self.expression, self.queries, self.table)
 
 
 @dataclass
