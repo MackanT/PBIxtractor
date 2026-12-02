@@ -1,6 +1,7 @@
 """Tests for the NiceGUI web UI (web_ui.py), using NiceGUI's simulated user (no browser)."""
 
 import asyncio
+import inspect
 import json
 import logging
 import threading
@@ -11,7 +12,7 @@ import pytest
 pytest.importorskip("nicegui")
 
 from fastapi import HTTPException  # noqa: E402
-from nicegui import ui  # noqa: E402
+from nicegui import background_tasks, ui  # noqa: E402
 from nicegui.testing.user import User  # noqa: E402
 from nicegui.testing.user_notify import UserNotify  # noqa: E402
 from nicegui.testing.user_simulation import user_simulation  # noqa: E402
@@ -563,12 +564,33 @@ def test_theme_fonts_are_served_and_the_band_follows_the_accent(sample):
     assert "#3f7d5a" not in theme.theme_css("#aa3366").replace(theme.OK_HEX, "")
 
 
-def _drop(upload, *files):
-    """Drop files one by one, as a browser hands them over."""
-    async def run():
-        for name, content in files:
-            await upload.handle_uploads([ui.upload.SmallFileUpload(name, "", content)])
-    return run()
+HANDLER_HUNG_SECONDS = 120  # only a hung handler takes this long: the test fails, not hangs
+
+
+async def _handled(action) -> None:
+    """Do a user action (a click, an upload) and wait until the event handlers it started end.
+
+    NiceGUI runs an async handler as a background task, so the action returns at once while
+    its handler goes on: an upload saves the file in a thread first, a run documents in one.
+    Polling for a state within a timeout races that work, and two uploads' handlers finish in
+    whichever order their threads do. The action must not wait itself (handle_uploads() and
+    click() do not): the tasks that appear meanwhile are exactly the ones it started."""
+    before = set(background_tasks.running_tasks)
+    result = action()
+    if inspect.isawaitable(result):
+        await result
+    started = background_tasks.running_tasks - before
+    assert started, "the action started no event handler"
+    _, pending = await asyncio.wait(started, timeout=HANDLER_HUNG_SECONDS)
+    assert not pending, f"an event handler still runs after {HANDLER_HUNG_SECONDS} s"
+
+
+async def _drop(upload, *files) -> None:
+    """Drop files one by one, as a browser hands them over: each file's upload handler has
+    finished before the next file arrives, so the drop keeps its order."""
+    for name, content in files:
+        file = ui.upload.SmallFileUpload(name, "", content)
+        await _handled(lambda: upload.handle_uploads([file]))
 
 
 def test_dropped_reports_on_one_model_are_documented_together(sample):
@@ -579,11 +601,11 @@ def test_dropped_reports_on_one_model_are_documented_together(sample):
         await user.open("/")
         await _drop(_element(user, "upload"),
                     ("First.pbix", report), ("Second.pbix", report), ("Shared.bim", model))
-        await _wait_for(lambda: _value(user, "model") == str(uploads / "Shared.bim"))
+        assert _value(user, "model") == str(uploads / "Shared.bim")
         assert _value(user, "report") == str(uploads / "First.pbix")
         await user.should_see(marker="together")
-        user.find("Create documentation").click()
-        await user.should_see("Lineage", retries=100)
+        await _handled(user.find("Create documentation").click)  # the whole run
+        await user.should_see("Lineage")
         # One documentation, named after the model, with both reports
         doc = json.loads((sample / "output" / "Shared" / "Shared.json").read_text(encoding="utf-8"))
         assert [r["name"] for r in doc["reports"]] == ["First", "Second"]
@@ -688,7 +710,7 @@ def test_a_later_drop_starts_over(sample, monkeypatch):
     async def scenario(user):
         await user.open("/")
         await _drop(_element(user, "upload"), ("First.pbix", report), ("Second.pbix", report))
-        await _wait_for(lambda: _value(user, "report") == str(uploads / "Second.pbix"))
+        assert _value(user, "report") == str(uploads / "Second.pbix")
         await user.should_not_see(marker="together")
 
     _simulate(scenario)
