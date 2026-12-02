@@ -1084,9 +1084,11 @@ mark, double-click = open.
 Account switching (2026-10-27): built - `pbixtractor account` and the web UI account control;
 automated tests only, real-tenant checks pending.
 
-Versioning (owner, 2026-10-06): `ft_v2` becomes **2.0.0** when it is merged into `main`. No git
-tag exists yet (none on origin either), so the data-platform pin below cannot install until one
-is pushed; pyproject.toml and `__init__.__version__` both carry the version (keep them equal).
+Versioning: **2.0.0** is the v2 line (`ft_v2`, with the viewer work of `feat/viewer-improvements`)
+merged into `main` and tagged `v2.0.0` by the owner (decided 2026-10-06, released 2026-12). Earlier
+tags: only `v2.0.0b1`; `v0.3.0` never existed, so the data-platform pin below must move to a real
+tag. pyproject.toml and `__init__.__version__` both carry the version (keep them equal). Next:
+the core/UI split (2.1.0), after which the web UI needs the `[ui]` extra.
 
 Open, by owner priority:
 - **Catalog step 2 (owner, 2026-10-06), built 2026-10-06** (batch.py; automated tests only so
@@ -1115,7 +1117,8 @@ Open, by owner priority:
   the file routes (403, fails closed), azure_auth uses EnvironmentCredential when a service
   principal is in the environment (never a browser then), version 0.3.0. data-platform side:
   branch `feat/powerbi-docs` created via the GitHub API (owner opens the PR/merges); it pins
-  `pbixtractor @ git+...@v0.3.0`, so a tag must exist first (see Versioning). Earlier plan note: integration in data-platform
+  `pbixtractor @ git+...@v0.3.0`, a tag that never existed: it must move to `v2.0.0` or later, and
+  to `pbixtractor[ui]` from 2.1.0 on (see Versioning). Earlier plan note: integration in data-platform
   (git dependency pinned to a tag + one nav section) - done there, not from here. Later: restyle
   the generated lineage/catalog HTML pages; logo/about page (logo_large.png kept for it).
 - 6b database lineage (lower): connect to Azure SQL / Fabric Warehouse / Lakehouse SQL endpoint
@@ -1189,6 +1192,6 @@ pipeline and CLI on the anonymised sample data.
 
 ## Branches
 - `main`: legacy single-file `PB-Ixtractor.py` (has working button/bookmark logic).
-- `ft_v2` (current): src-layout refactor, YAML config, typed readers/extractors. Merged into
-  `main` as version 2.0.0 when done (owner, 2026-10-06).
+- `ft_v2`: src-layout refactor, YAML config, typed readers/extractors; merged into `main` as
+  version 2.0.0 (tag `v2.0.0`), together with the viewer work of `feat/viewer-improvements`.
 - Remote: https://github.com/MackanT/PBIxtractor
