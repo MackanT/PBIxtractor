@@ -145,7 +145,10 @@ src/pbixtractor/
                     Steps: model → exact DAX dependencies (dax_parser.model_dependencies,
                     always; a crash = a bug → warning + None = text matching) → statistics
                     (the service's when service_model / fabric_source.json apply, else the
-                    .pbix's, else none; measure data types from the .pbix metadata) → Python BPA
+                    .pbix's, else none; measure data types from the .pbix metadata; the service
+                    queries use FabricClient(credential=ExtractionOptions.credential), an object
+                    with get_token(scope) - None = read_service_statistics' own client, i.e.
+                    get_credential(); it is the only service client a run builds) → Python BPA
                     (bpa.run_bpa on every run, using those statistics, plus
                     the custom rules of ExtractionOptions.bpa_rules (None = bpa_custom.
                     USER_RULES_PATH if it exists; a given file that is missing → warning; each
@@ -655,7 +658,9 @@ src/pbixtractor/
                     model with all its reports in the searched workspaces; skipped with a reason:
                     paginated reports, models without a report, models in workspaces you cannot
                     open, unlistable workspaces. run_batch(jobs, BatchSettings(output_root,
-                    catalog_dir, ...), progress, on_log, on_outcome, should_stop): per model
+                    catalog_dir, ..., credential), progress, on_log, on_outcome, should_stop)
+                    (BatchSettings.credential → each run's ExtractionOptions.credential, the
+                    service statistics; the jobs' downloads keep their own clients): per model
                     job.prepare() (downloads) + run_extraction into <root>/<name> (one report: its
                     name; several: the model's; duplicates "(<workspace>)" / "(2)"), always added
                     to the catalog; a failure never stops the rest; should_stop between models.

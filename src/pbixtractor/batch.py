@@ -19,7 +19,7 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from . import devops, fabric
 from .azure_auth import ApiError
@@ -101,6 +101,9 @@ class BatchSettings:
     write_log_file: bool = True
     description_tag: str = ExtractionOptions.description_tag
     bpa_rules: Optional[Path] = None  # custom model quality rules (None: the user's file)
+    # Token credential for each run's service statistics (ExtractionOptions.credential; None:
+    # get_credential()); the jobs' downloads keep their own clients
+    credential: Optional[Any] = None
 
 
 # ============================================================================
@@ -575,6 +578,7 @@ def _run_job(
         catalog_dir=settings.catalog_dir,
         catalog_rebuild=False,  # once, after the last model (run_batch)
         bpa_rules=settings.bpa_rules,
+        credential=settings.credential,
     )
     result = run_extraction(
         options,
