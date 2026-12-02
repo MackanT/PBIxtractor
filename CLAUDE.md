@@ -512,22 +512,46 @@ src/pbixtractor/
                     [SourceLocation] deduplicated in the order found. SourceLocation = frozen
                     dataclass (connector, server, database, schema, item, path), every part but
                     connector None when unknown, to_dict(). Server + database: the connector
-                    call's arguments (Sql.Database, Sql.Databases, PostgreSQL.Database,
-                    Oracle.Database, Fabric.Warehouse), each a text literal, else a reference
-                    (bare or #"...") to a query (parameter / shared expression) whose whole value
-                    is a text literal, with or without meta [...] (one level: _text_value), else
-                    None; Sql.Databases(server): the database is the first {[Name="..."]} step
-                    on it with Kind "Database" or no Kind; a query that is itself a connector
-                    call (src = Sql.Database(...)) gives its server and database to the queries
-                    navigating it (src{[Schema=..., Item=...]}). Object: Schema/Item → schema +
-                    item; a non-container Name step → item; native SQL (sql_locations()):
-                    "schema.table" → schema + item, "db.schema.table" → its own database too,
-                    "table" → item. Files and web sources (Excel.Workbook / Csv.Document /
-                    Json.Document over File.Contents or Web.Contents, SharePoint.*, a bare
-                    Web.Contents) → path, resolved like a server. Never guessed: a source whose
-                    server or object is unknown is still listed with what is known; entered data
-                    and calculated tables give none; Lakehouse.Contents gives its item id, no
-                    server. Partition.source_locations() uses it.
+                    call's arguments, each a text literal, else a reference (bare or #"...") to
+                    a query (parameter / shared expression) whose whole value is a text literal,
+                    with or without meta [...] (one level: _text_value), else None. Connectors
+                    (_SERVER_DATABASE_CONNECTORS / _SERVER_CONNECTORS): Sql.Database and
+                    PostgreSQL.Database(server, database) → both; Oracle.Database(server,
+                    [options]) → the server only; Sql.Databases(server) → the server, its
+                    database = the first {[Name="..."]} step (Kind "Database" or none) applied
+                    to that call's step, not the first Name anywhere; Fabric.Warehouse → neither
+                    (its steps navigate by workspace / warehouse id). Step rule (_Locator): the
+                    let steps are parsed (_Query) and each navigation step (Schema/Item, Name,
+                    the database Name step, Lakehouse Id) and native query (Value.NativeQuery's
+                    first argument; a [Query=...] option → its own call) belongs to the
+                    connection of the step or query it is applied to (x = a{[...]} → step a;
+                    ref{[...]} → query ref's result; inline Sql.Database(...){[...]}), followed
+                    through plain references (a name or call with only {...} / [...] accessors,
+                    e.g. db = Source{[Name="lh"]}[Data]); past an object's step the chain is a
+                    table, so a Name lookup on it (Config{[Name="x"]}) is no object. When the
+                    step cannot be told (Table.Buffer(a){...}): the one connection of the query
+                    and its references, else server and database None (connector: the one they
+                    share, else "M"). Each query is parsed once per call (memo), so a query
+                    reached along two paths (Table.Combine({B, C}), both on src) gives both its
+                    connection. Object: Schema/Item → schema + item; a non-container Name step on
+                    a Name connector → item; native SQL (sql_locations()): "schema.table" →
+                    schema + item, "db.schema.table" → its own database too, "table" → item;
+                    temporary tables #t / ##t and table variables @t → none (source_locations
+                    and sql_locations only; sql_tables() and m_sources() keep them). Files and
+                    web sources (Excel.Workbook / Csv.Document / Json.Document over File.Contents
+                    or Web.Contents, SharePoint.*, a bare Web.Contents) → path, resolved like a
+                    server; Web.Contents(url, [RelativePath=...]) → url and relative path joined
+                    by one "/" when both are text (or text parameters), else None (also options
+                    that are not a record literal). Comments: // and /* */ are blanked out
+                    (_without_comments, same length) before the call scanner (_connector_calls),
+                    the argument splitter (_call_arguments, also m_sources' Value.NativeQuery)
+                    and the step parser; strings keep "https://...". Nothing dropped: files and
+                    objects first, then every connection no object was placed on, with what is
+                    known, even when other sources of the query are located; only a reader of
+                    another step's binary (Excel.Workbook([Content])) is listed just when nothing
+                    else is (its binary's source is). Never guessed: entered data and calculated
+                    tables give none; Lakehouse.Contents gives its item id, no server.
+                    Partition.source_locations() uses it.
   azure_auth.py     Shared sign-in + REST. msal / msal_extensions (azure-identity brings them;
                     `[ui]` lists them) are imported only inside functions (_sign_in_module:
                     a `ModuleNotFoundError` of SIGN_IN_MODULES (msal / msal_extensions) →

@@ -6,6 +6,7 @@ from pbixtractor.m_sources import (
     m_sources,
     m_text,
     source_locations,
+    sql_locations,
     sql_tables,
 )
 from pbixtractor.semantic_model import Partition
@@ -429,3 +430,198 @@ def test_partition_source_locations_per_kind():
     # source_summary() is unchanged
     assert m.source_summary() == ("Sql.Database", "dbo.Fact")
     assert entity.source_summary() == ("Direct Lake", "gold.dim_date")
+
+
+# --- source_locations(): each object on the connection it navigates -------------------------
+
+
+def test_two_connections_in_one_query_each_navigated():
+    m = """let
+    a = Sql.Database("srv", "lh_sales"),
+    b = Sql.Database(Server, "lh_ref"),
+    db = b,
+    Sales = a{[Schema="dbo",Item="FactSales"]}[Data],
+    Dates = db{[Schema="gold",Item="DimDate"]}[Data],
+    Rates = Value.NativeQuery(b, "SELECT * FROM gold.Rates"),
+    Odd = Table.Buffer(a){[Schema="dbo",Item="Odd"]}[Data]
+in
+    Sales"""
+    assert source_locations(m, PARAMETERS, "Sales") == [
+        SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "FactSales"),
+        # through the plain reference db = b
+        SourceLocation("Sql.Database", FABRIC, "lh_ref", "gold", "DimDate"),
+        # applied to something else than a step or query: two connections, so never guessed
+        SourceLocation("Sql.Database", None, None, "dbo", "Odd"),
+        SourceLocation("Sql.Database", FABRIC, "lh_ref", "gold", "Rates"),
+    ]
+
+
+def test_two_referenced_connection_queries_the_second_navigated():
+    queries = {
+        **PARAMETERS,
+        "Old": 'Sql.Database("srv", "db_old")',
+        "New": 'Sql.Database(Server, "lh_sales")',
+    }
+    m = """let
+    Archive = Old,
+    Sales = New{[Schema="dbo",Item="Sales"]}[Data]
+in
+    Table.Combine({Archive, Sales})"""
+    assert source_locations(m, queries, "Sales") == [
+        SourceLocation("Sql.Database", FABRIC, "lh_sales", "dbo", "Sales"),
+        SourceLocation("Sql.Database", "srv", "db_old"),  # referred to, not navigated
+    ]
+
+
+def test_one_connection_takes_objects_it_cannot_be_told_for():
+    m = """let
+    Source = Sql.Database("srv", "lh_sales"),
+    Buffered = Table.Buffer(Source),
+    Fact = Buffered{[Schema="dbo",Item="Fact"]}[Data]
+in
+    Fact"""
+    assert source_locations(m) == [SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "Fact")]
+
+
+def test_query_reached_along_two_paths_gives_both_its_connection():
+    queries = {
+        "src": 'Sql.Database("srv", "lh_sales")',
+        "B": 'let T = src{[Schema="dbo",Item="B"]}[Data] in T',
+        "C": 'let T = src{[Schema="dbo",Item="C"]}[Data] in T',
+    }
+    m = "let Source = Table.Combine({B, C}) in Source"
+    assert source_locations(m, queries, "BC") == [
+        SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "B"),
+        SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "C"),
+    ]
+
+
+def test_name_lookup_on_a_table_is_no_object():
+    queries = {
+        "Config": 'let S = Sql.Database("srv", "lh_sales"), T = S{[Schema="dbo",Item="Config"]}[Data] in T'
+    }
+    m = 'let Threshold = Config{[Name="Threshold"]}[Value] in Threshold'
+    assert source_locations(m, queries, "Limit") == [
+        SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "Config")
+    ]
+
+
+def test_sql_databases_database_is_the_name_step_on_it():
+    site = "https://example.sharepoint.com/sites/s"
+    m = f"""let
+    Source = Sql.Databases("srv"),
+    Files = SharePoint.Files("{site}", [ApiVersion = 15]),
+    Book = Files{{[Name="Budget.xlsx"]}}[Content],
+    lh_sales = Source{{[Name="lh_sales"]}}[Data],
+    Fact = lh_sales{{[Schema="dbo",Item="FactSales"]}}[Data]
+in
+    Fact"""
+    assert source_locations(m) == [
+        SourceLocation("SharePoint.Files", path=site),
+        SourceLocation("Sql.Databases", "srv", "lh_sales", "dbo", "FactSales"),
+    ]
+    # Without an object, the connection itself still gets the step on it as its database
+    unnavigated = m.replace(',\n    Fact = lh_sales{[Schema="dbo",Item="FactSales"]}[Data]', "")
+    assert source_locations(unnavigated) == [
+        SourceLocation("SharePoint.Files", path=site),
+        SourceLocation("Sql.Databases", "srv", "lh_sales"),
+    ]
+
+
+def test_comments_are_skipped():
+    m = """let
+    // Server moved; the old one was "srv-old, see the ticket
+    Source = Sql.Database("srv" /* not "srv2, */, "lh_sales"), // the "main" one
+    Fact = Source{[Schema="dbo",Item="Fact"]}[Data],
+    /* Old = Sql.Database("commented", "out"),
+       Gone = Old{[Schema="dbo",Item="Gone"]}[Data], */
+    Rates = Json.Document(Web.Contents("https://example.com/api/rates"))
+in
+    Table.Combine({Fact, Rates})"""
+    assert source_locations(m) == [
+        SourceLocation("Json.Document", path="https://example.com/api/rates"),
+        SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "Fact"),
+    ]
+
+
+def test_temporary_tables_give_no_location():
+    sql = "SELECT * INTO #t FROM dbo.Fact; SELECT * FROM #t JOIN ##g ON 1 = 1 JOIN @v ON 1 = 1"
+    m = f'let Source = Sql.Database("srv", "lh_sales"), R = Value.NativeQuery(Source, "{sql}") in R'
+    assert source_locations(m) == [SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "Fact")]
+    assert sql_locations("SELECT * FROM #t") == [SourceLocation("SQL query")]
+    # sql_tables() and m_sources() are unchanged
+    assert sql_tables(sql) == ["t", "dbo.Fact", "g", "v"]
+    assert m_sources(m) == ("Sql.Database", ["t", "dbo.Fact", "g", "v"])
+
+
+def test_connection_without_an_object_is_listed_beside_located_sources():
+    queries = {
+        "A": 'let S = Sql.Database("srv", "lh_sales"), T = S{[Schema="dbo",Item="Fact"]}[Data] in T',
+        "B": 'let S = Sql.Database("srv", "lh_ref"), R = Value.NativeQuery(S, "SELEC nonsense FROM (") in R',
+    }
+    m = "let Source = Table.Combine({A, B}) in Source"
+    assert source_locations(m, queries, "AB") == [
+        SourceLocation("Sql.Database", "srv", "lh_sales", "dbo", "Fact"),
+        SourceLocation("Sql.Database", "srv", "lh_ref"),
+    ]
+
+
+def test_web_contents_relative_path():
+    queries = {
+        **PARAMETERS,
+        "Base Url": '"https://example.com/api/" meta [IsParameterQuery=true, Type="Text"]',
+        "Rates Path": '"/rates" meta [IsParameterQuery=true, Type="Text"]',
+    }
+    literal = (
+        'let Source = Json.Document(Web.Contents("https://example.com/api", '
+        '[RelativePath="rates", Query=[day="1"]])) in Source'
+    )
+    assert source_locations(literal) == [
+        SourceLocation("Json.Document", path="https://example.com/api/rates")
+    ]
+    parameters = (
+        'let Source = Web.Contents(#"Base Url", [RelativePath=#"Rates Path"]), '
+        "J = Json.Document(Source) in J"
+    )
+    assert source_locations(parameters, queries) == [
+        SourceLocation("Web.Contents", path="https://example.com/api/rates")
+    ]
+    computed = literal.replace('"rates"', '"rates/" & Text.From(Day)')
+    assert source_locations(computed) == [SourceLocation("Json.Document")]
+    elsewhere = 'let Source = Web.Contents("https://example.com/api", Options) in Source'
+    assert source_locations(elsewhere) == [SourceLocation("Web.Contents")]
+
+
+def test_oracle_gives_the_server_only():
+    m = """let
+    Source = Oracle.Database("srv", [HierarchicalNavigation=true]),
+    Employees = Source{[Schema="HR",Item="EMPLOYEES"]}[Data]
+in
+    Employees"""
+    assert source_locations(m) == [
+        SourceLocation("Oracle.Database", "srv", None, "HR", "EMPLOYEES")
+    ]
+
+
+def test_fabric_warehouse_gives_neither_server_nor_database():
+    m = """let
+    Source = Fabric.Warehouse([]),
+    Workspace = Source{[workspaceId="abc"]}[Data],
+    Warehouse = Workspace{[warehouseId="def"]}[Data],
+    Fact = Warehouse{[Schema="dbo",Item="Fact"]}[Data]
+in
+    Fact"""
+    assert source_locations(m) == [SourceLocation("Fabric.Warehouse", schema="dbo", item="Fact")]
+
+
+def test_postgresql_gives_server_and_database():
+    m = """let
+    Source = PostgreSQL.Database("srv", "sales"),
+    Orders = Source{[Schema="public",Item="orders"]}[Data],
+    Customers = Source{[Name="customers"]}[Data]
+in
+    Orders"""
+    assert source_locations(m) == [
+        SourceLocation("PostgreSQL.Database", "srv", "sales", "public", "orders"),
+        SourceLocation("PostgreSQL.Database", "srv", "sales", None, "customers"),
+    ]
