@@ -1,5 +1,6 @@
 """Tests for the JSON output (json_report.py)."""
 
+import copy
 import json
 import logging
 import tempfile
@@ -24,13 +25,45 @@ DEPENDENCIES = parse_dependencies(
 )
 
 
-@pytest.fixture(scope="module")
-def data():
+SERVER = "example.datawarehouse.fabric.microsoft.com"
+
+
+def _located_bim() -> dict:
+    """The sample model with Sales read from a SQL endpoint: the server and database are text
+    parameters (one referenced bare, one as #"..."); three partitions, two of them reading the
+    same source table."""
+    bim = copy.deepcopy(BIM)
+    query = (
+        'let\n  Source = Sql.Database(ServerName, #"Database Name"),\n'
+        '  Data = Source{{[Schema="dbo",Item="{item}"]}}[Data]\nin\n  Data'
+    )
+    bim["model"]["tables"][0]["partitions"] = [
+        {
+            "name": name,
+            "mode": "import",
+            "source": {"type": "m", "expression": query.format(item=item)},
+        }
+        for name, item in (
+            ("Sales-2025", "fact_sales"),
+            ("Sales-2026", "fact_sales"),
+            ("Sales-archive", "fact_sales_archive"),
+        )
+    ]
+    parameter = ' meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]'
+    bim["model"]["expressions"] += [
+        {"name": "ServerName", "kind": "m", "expression": f'"{SERVER}"{parameter}'},
+        {"name": "Database Name", "kind": "m", "expression": f'"lh_sales"{parameter}'},
+    ]
+    return bim
+
+
+def _documentation_dict(bim: dict) -> dict:
+    """The sample report on the given model, as documentation_to_dict() gives it."""
     folder = Path(tempfile.mkdtemp())
     write_sample_pbix(folder / "Sample.pbix")
     report = extractor.ReportExtractor(str(folder), "Sample.pbix")
     report.extract()
-    model = parse_model(BIM)
+    model = parse_model(bim)
     documentation = build_documentation(
         report_items=report.result,
         report_filters=report.filters,
@@ -45,6 +78,16 @@ def data():
         report=report.report,
     )
     return documentation_to_dict(documentation)
+
+
+@pytest.fixture(scope="module")
+def data():
+    return _documentation_dict(BIM)
+
+
+@pytest.fixture(scope="module")
+def located():
+    return _documentation_dict(_located_bim())
 
 
 def test_top_level_sections(data):
@@ -127,6 +170,92 @@ def test_model_section(data):
     assert measure["expression"] == "SUM ( Sales[Amount] )"
     assert data["model"]["relationships"][1]["active"] is False
     assert data["model"]["roles"][0]["filters"] == {"Sales": "Sales[Amount] > 0"}
+
+
+def _location(connector, server=None, database=None, schema=None, item=None, path=None):
+    return {
+        "connector": connector,
+        "server": server,
+        "database": database,
+        "schema": schema,
+        "item": item,
+        "path": path,
+    }
+
+
+def test_source_locations_on_tables_and_partitions(located):
+    tables = {t["name"]: t for t in located["model"]["tables"]}
+    sales = _location("Sql.Database", SERVER, "lh_sales", "dbo", "fact_sales")
+    archive = _location("Sql.Database", SERVER, "lh_sales", "dbo", "fact_sales_archive")
+
+    partitions = {p["name"]: p for p in tables["Sales"]["partitions"]}
+    assert partitions["Sales-2025"]["source_locations"] == [sales]
+    assert partitions["Sales-2026"]["source_locations"] == [sales]
+    assert partitions["Sales-archive"]["source_locations"] == [archive]
+    # The table: its partitions' locations, deduplicated in order
+    assert tables["Sales"]["source_locations"] == [sales, archive]
+
+    # Direct Lake: the schema and item, no server or database
+    dates = _location("Direct Lake", schema="gold", item="dim_date")
+    assert tables["Dates"]["source_locations"] == [dates]
+    assert tables["Dates"]["partitions"][0]["source_locations"] == [dates]
+
+
+def test_a_source_without_a_connector_has_no_location(data):
+    sales = next(t for t in data["model"]["tables"] if t["name"] == "Sales")
+    assert sales["source_locations"] == []
+    assert sales["partitions"][0]["source_locations"] == []
+
+
+def test_source_locations_keep_the_old_keys(data, located):
+    assert SCHEMA_VERSION == 2  # keys were only added
+    old_table_keys = {
+        "name",
+        "description",
+        "hidden",
+        "storage_mode",
+        "connector",
+        "source_objects",
+        "rows",
+        "size_bytes",
+        "columns",
+        "measures",
+        "hierarchies",
+        "partitions",
+    }
+    old_partition_keys = {
+        "name",
+        "mode",
+        "source_type",
+        "connector",
+        "source_objects",
+        "expression",
+    }
+    for documentation in (data, located):
+        for table in documentation["model"]["tables"]:
+            assert set(table) == old_table_keys | {"source_locations"}
+            for partition in table["partitions"]:
+                assert set(partition) == old_partition_keys | {"source_locations"}
+
+    tables = {t["name"]: t for t in located["model"]["tables"]}
+    assert tables["Sales"]["connector"] == "Sql.Database"
+    assert tables["Sales"]["source_objects"] == ["dbo.fact_sales", "dbo.fact_sales_archive"]
+    assert [(p["connector"], p["source_objects"]) for p in tables["Sales"]["partitions"]] == [
+        ("Sql.Database", ["dbo.fact_sales"]),
+        ("Sql.Database", ["dbo.fact_sales"]),
+        ("Sql.Database", ["dbo.fact_sales_archive"]),
+    ]
+    assert tables["Dates"]["connector"] == "Direct Lake"
+    assert tables["Dates"]["source_objects"] == ["gold.dim_date"]
+    assert tables["Dates"]["partitions"][0]["connector"] == "Direct Lake"
+    assert tables["Dates"]["partitions"][0]["source_objects"] == ["gold.dim_date"]
+
+    sales = next(t for t in data["model"]["tables"] if t["name"] == "Sales")
+    assert (sales["connector"], sales["source_objects"]) == ("M", [])
+    assert (sales["partitions"][0]["connector"], sales["partitions"][0]["source_objects"]) == (
+        "M",
+        [],
+    )
 
 
 def test_unused_and_dependencies(data):

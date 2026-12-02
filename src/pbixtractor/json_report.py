@@ -7,7 +7,10 @@ and lineage (nodes + edges for graph views: report -> page -> visual -> field ->
 source).
 
 Schema version 2 added the report level: "reports", page "report"/"title", bookmark and filter
-"report", lineage "report:" nodes; a page node's label is its own title.
+"report", lineage "report:" nodes; a page node's label is its own title. Model tables and
+partitions also carry "source_locations" (where each source object lives: connector, server,
+database, schema, item, path; null where unknown), added within version 2 since only keys were
+added.
 
     write_json("Report.json", documentation)
 """
@@ -204,6 +207,7 @@ def _model_section(documentation: Documentation) -> dict:
     tables = []
     for table in model.tables:
         sources = [p.source_summary() for p in table.partitions]
+        locations = [p.source_locations() for p in table.partitions]
         column_stats = stats.columns if stats else {}
         tables.append(
             {
@@ -218,6 +222,13 @@ def _model_section(documentation: Documentation) -> dict:
                 "source_objects": list(
                     dict.fromkeys(o for _, objects in sources for o in objects.split(", ") if o)
                 ),
+                # Its partitions' locations, deduplicated in order
+                "source_locations": [
+                    location.to_dict()
+                    for location in dict.fromkeys(
+                        location for found in locations for location in found
+                    )
+                ],
                 "rows": stats.table_rows.get(table.name) if stats else None,
                 "size_bytes": stats.table_sizes.get(table.name) if stats else None,
                 "columns": [
@@ -273,9 +284,10 @@ def _model_section(documentation: Documentation) -> dict:
                         "source_type": p.source_type or None,
                         "connector": p.source_summary()[0] or None,
                         "source_objects": [o for o in p.source_summary()[1].split(", ") if o],
+                        "source_locations": [location.to_dict() for location in found],
                         "expression": p.expression or None,
                     }
-                    for p in table.partitions
+                    for p, found in zip(table.partitions, locations)
                 ],
             }
         )
