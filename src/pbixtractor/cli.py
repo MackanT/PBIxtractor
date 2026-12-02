@@ -6,8 +6,10 @@
     pbixtractor extract Sales.pbix       # document a report from the command line
     pbixtractor account list             # the sign-in accounts for Fabric / Azure DevOps
 
-The web UI and the accounts need the [ui] extra (pip install "pbixtractor[ui]"); without it they
-print UI_EXTRA_MESSAGE and exit 2. Everything else works with the library install.
+The web UI needs the [ui] extra; the accounts need msal, which azure-identity brings to the
+library install too. Where a part is missing they print UI_EXTRA_MESSAGE and exit 2: it names
+UI_EXTRA_INSTALL, the extra from the git repository at this version (pbixtractor is not on
+PyPI). Everything else works with the library install.
 """
 
 import argparse
@@ -16,13 +18,13 @@ import sys
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import __version__
+from . import UI_EXTRA_INSTALL, __version__
 
 TENANT_HELP = "Entra tenant (id or domain) for the active account; default: the active entry's"
 BPA_RULES_HELP = (
     "custom model quality rules (YAML; default: ~/.pbixtractor/bpa_rules.yaml if it exists)"
 )
-UI_EXTRA_MESSAGE = 'This needs the web UI and browser sign-in parts: pip install "pbixtractor[ui]"'
+UI_EXTRA_MESSAGE = f"This needs the web UI and browser sign-in parts: {UI_EXTRA_INSTALL}"
 UI_EXTRA_MODULES = ("nicegui", "fastapi", "starlette", "msal", "msal_extensions")
 
 EXAMPLES = """

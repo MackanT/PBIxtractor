@@ -13,9 +13,12 @@ keyring), else a plain file readable only by the user. One login gives tokens fo
 (the refresh token is multi-resource), so Fabric and DevOps do not ask twice. A service
 principal in the environment replaces all of this (servers, containers: never a browser).
 
-The browser sign-in and the accounts' tokens need msal and msal-extensions, the [ui] extra
-(pip install "pbixtractor[ui]"): they are imported only where used, so the rest - ApiError,
-RestClient, the scopes, a service principal or a credential passed in - works without them.
+The browser sign-in and the accounts' tokens need msal and msal-extensions. azure-identity
+depends on both, so the library install has them too; the [ui] extra lists them as well. They
+are imported only where used, so the rest - ApiError, RestClient, the scopes, a service
+principal or a credential passed in - works without them; where one is missing, a sign-in
+raises ApiError naming UI_EXTRA_INSTALL (the extra from the git repository at this version:
+pbixtractor is not on PyPI).
 """
 
 import base64
@@ -34,6 +37,8 @@ import urllib.request
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Callable, Optional
+
+from . import UI_EXTRA_INSTALL
 
 FABRIC_SCOPE = "https://api.fabric.microsoft.com/.default"
 DEVOPS_SCOPE = "499b84ac-1321-427f-aa17-267ca6975798/.default"  # Azure DevOps resource id
@@ -106,7 +111,6 @@ _SERVICE_PRINCIPAL_HELP = (
     "set a service principal in the environment: AZURE_TENANT_ID, AZURE_CLIENT_ID and "
     "AZURE_CLIENT_SECRET (or AZURE_CLIENT_CERTIFICATE_PATH)"
 )
-UI_EXTRA_INSTALL = 'pip install "pbixtractor[ui]"'  # msal, msal-extensions (and the web UI)
 
 
 def service_principal_configured() -> bool:
@@ -449,8 +453,9 @@ def remove_account(key: str) -> None:
 
 def _sign_in_module(name: str):
     """
-    msal or msal_extensions, imported when the browser sign-in or the token cache needs it:
-    both are the [ui] extra, which a library install leaves out.
+    msal or msal_extensions, imported when the browser sign-in or the token cache needs it.
+    Both come with azure-identity (and the [ui] extra); this is the safety net for an install
+    without them.
 
     Args:
         name: "msal" or "msal_extensions"

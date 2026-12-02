@@ -8,7 +8,7 @@ PBIxtractor adds only its page content and two read-only routes.
 
 Pin a release tag, so a PBIxtractor change never reaches the host unannounced (`v2.1.0` or a
 later release you have tested). The web UI is the `[ui]` extra: from `v2.1.0` on, a plain
-`pbixtractor` is only the library (no NiceGUI, no browser sign-in).
+`pbixtractor` is only the library (no NiceGUI).
 
 ```toml
 # pyproject.toml of the host

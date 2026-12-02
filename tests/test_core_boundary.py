@@ -1,4 +1,4 @@
-"""The library install (`pip install pbixtractor`, no [ui] extra) keeps working.
+"""The library install (no [ui] extra) keeps working.
 
 A subprocess makes every import of the [ui] extra fail (NiceGUI, FastAPI, msal), as if it were
 not installed. In it the core imports, `extract` documents the anonymised sample, and the web
@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from pbixtractor import UI_EXTRA_INSTALL, __version__, azure_auth
 from pbixtractor.cli import UI_EXTRA_MESSAGE
 
 from .sample_layout import write_sample_pbix
@@ -162,6 +163,15 @@ def test_web_ui_and_accounts_say_what_to_install(boundary, command):
 
 
 def test_the_browser_sign_in_names_the_extra(boundary):
-    assert boundary["sign_in"] == (
-        'The browser sign-in needs msal_extensions: pip install "pbixtractor[ui]"'
-    )
+    assert boundary["sign_in"] == f"The browser sign-in needs msal_extensions: {UI_EXTRA_INSTALL}"
+
+
+def test_the_install_line_is_the_git_url_at_this_version():
+    # pbixtractor is not on PyPI: a bare `pip install "pbixtractor[ui]"` would reach it
+    url = "git+https://github.com/MackanT/PBIxtractor"
+    assert UI_EXTRA_INSTALL == f'pip install "pbixtractor[ui] @ {url}@v{__version__}"'
+    assert UI_EXTRA_MESSAGE.endswith(UI_EXTRA_INSTALL)
+    assert azure_auth.UI_EXTRA_INSTALL is UI_EXTRA_INSTALL  # defined once
+    for module in ("cli.py", "azure_auth.py", "__init__.py"):
+        source = (SRC / "pbixtractor" / module).read_text(encoding="utf-8")
+        assert 'pip install "pbixtractor[ui]"' not in source, module
