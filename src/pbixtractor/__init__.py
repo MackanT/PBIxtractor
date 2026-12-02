@@ -8,7 +8,7 @@ A tool for extracting and documenting Power BI reports with support for:
 - Excel output with color-coded DAX formulas
 """
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 from .report_extractor import ReportExtractor  # noqa: E402
 

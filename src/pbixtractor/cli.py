@@ -5,9 +5,13 @@
     pbixtractor web --port 8081          # same, with options
     pbixtractor extract Sales.pbix       # document a report from the command line
     pbixtractor account list             # the sign-in accounts for Fabric / Azure DevOps
+
+The web UI and the accounts need the [ui] extra (pip install "pbixtractor[ui]"); without it they
+print UI_EXTRA_MESSAGE and exit 2. Everything else works with the library install.
 """
 
 import argparse
+import importlib
 import sys
 from pathlib import Path
 from typing import Callable, Optional
@@ -18,6 +22,8 @@ TENANT_HELP = "Entra tenant (id or domain) for the active account; default: the 
 BPA_RULES_HELP = (
     "custom model quality rules (YAML; default: ~/.pbixtractor/bpa_rules.yaml if it exists)"
 )
+UI_EXTRA_MESSAGE = 'This needs the web UI and browser sign-in parts: pip install "pbixtractor[ui]"'
+UI_EXTRA_MODULES = ("nicegui", "fastapi", "starlette", "msal", "msal_extensions")
 
 EXAMPLES = """
 Examples:
@@ -773,6 +779,31 @@ def warning_messages(logs: str) -> list[str]:
     ]
 
 
+def ui_extra_missing(*modules: str) -> bool:
+    """
+    Import the [ui] extra's modules a command needs (the web UI, the browser sign-in).
+
+    Args:
+        modules: Module names, e.g. "msal" or "pbixtractor.web_ui"
+
+    Returns:
+        False when they import; True when a module of the extra is not installed - then
+        UI_EXTRA_MESSAGE has been printed on stderr
+
+    Raises:
+        ImportError: Any other import error (a bug, not a missing extra)
+    """
+    try:
+        for module in modules:
+            importlib.import_module(module)
+    except ImportError as error:
+        if (error.name or "").partition(".")[0] not in UI_EXTRA_MODULES:
+            raise
+        print(UI_EXTRA_MESSAGE, file=sys.stderr)
+        return True
+    return False
+
+
 def main(argv: list[str] | None = None) -> None:
     """Main entry point for the `pbixtractor` command."""
     args = build_parser().parse_args(argv)
@@ -786,8 +817,12 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "catalog":
         sys.exit(run_catalog(args))
     if args.command == "account":
+        if ui_extra_missing("msal", "msal_extensions"):
+            sys.exit(2)
         sys.exit(run_account(args))
 
+    if ui_extra_missing("msal", "msal_extensions", "pbixtractor.web_ui"):
+        sys.exit(2)
     from .web_ui import start
 
     start(

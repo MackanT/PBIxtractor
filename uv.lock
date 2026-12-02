@@ -1921,16 +1921,12 @@ wheels = [
 
 [[package]]
 name = "pbixtractor"
-version = "2.0.0"
+version = "2.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "azure-identity" },
-    { name = "fastapi" },
     { name = "matplotlib" },
-    { name = "msal" },
-    { name = "msal-extensions" },
     { name = "networkx" },
-    { name = "nicegui" },
     { name = "pandas" },
     { name = "pbixray" },
     { name = "pydantic" },
@@ -1943,23 +1939,34 @@ dependencies = [
 [package.optional-dependencies]
 dev = [
     { name = "black" },
+    { name = "fastapi" },
+    { name = "msal" },
+    { name = "msal-extensions" },
+    { name = "nicegui" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
+]
+ui = [
+    { name = "fastapi" },
+    { name = "msal" },
+    { name = "msal-extensions" },
+    { name = "nicegui" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "azure-identity", specifier = ">=1.19" },
     { name = "black", marker = "extra == 'dev'", specifier = ">=23.0.0" },
-    { name = "fastapi" },
+    { name = "fastapi", marker = "extra == 'ui'" },
     { name = "matplotlib", specifier = ">=3.8.0" },
-    { name = "msal", specifier = ">=1.30" },
-    { name = "msal-extensions", specifier = ">=1.2" },
+    { name = "msal", marker = "extra == 'ui'", specifier = ">=1.30" },
+    { name = "msal-extensions", marker = "extra == 'ui'", specifier = ">=1.2" },
     { name = "networkx", specifier = ">=3.0.0" },
-    { name = "nicegui", specifier = ">=3.0" },
+    { name = "nicegui", marker = "extra == 'ui'", specifier = ">=3.0" },
     { name = "pandas", specifier = ">=2.0.0" },
     { name = "pbixray", specifier = ">=0.15" },
+    { name = "pbixtractor", extras = ["ui"], marker = "extra == 'dev'" },
     { name = "pydantic", specifier = ">=2.0.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7.4.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=4.1.0" },
@@ -1969,7 +1976,7 @@ requires-dist = [
     { name = "sqlglot", specifier = ">=26" },
     { name = "xlsxwriter", specifier = ">=3.2.0" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["ui", "dev"]
 
 [[package]]
 name = "pillow"

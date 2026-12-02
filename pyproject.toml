@@ -1,10 +1,11 @@
 [project]
 name = "pbixtractor"
-version = "2.0.0"
-description = "Power BI report documentation extractor with Tabular Editor integration"
+version = "2.1.0"
+description = "Power BI report documentation extractor"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE*"]
 authors = [
     { name = "Marcus Toftås" }
 ]
@@ -20,6 +21,8 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 
+# The library: reading, documentation, model quality, lineage, workbooks, JSON, and the Fabric /
+# DevOps fetch with a service principal or a credential passed in
 dependencies = [
     "pandas>=2.0.0",
     "xlsxwriter>=3.2.0",
@@ -27,18 +30,22 @@ dependencies = [
     "networkx>=3.0.0",
     "pyyaml>=6.0.3",
     "pydantic>=2.0.0",
-    "nicegui>=3.0",
-    "fastapi",  # imported directly (comes with nicegui)
     "sqlglot>=26",
     "azure-identity>=1.19",  # service principal (EnvironmentCredential)
-    "msal>=1.30",  # browser sign-in, accounts (azure_auth.py)
-    "msal-extensions>=1.2",  # token cache: OS-encrypted, else a 0600 file
     "pbixray>=0.15",  # reads the model inside a .pbix (MIT; native wheels for Windows + Linux)
     "regex>=2024.11.6",  # custom rules: matches with a timeout (bpa_custom.py)
 ]
 
 [project.optional-dependencies]
+# The web UI, the browser sign-in and the accounts: pip install "pbixtractor[ui]"
+ui = [
+    "nicegui>=3.0",
+    "fastapi",  # imported directly (comes with nicegui)
+    "msal>=1.30",  # browser sign-in, accounts (azure_auth.py)
+    "msal-extensions>=1.2",  # token cache: OS-encrypted, else a 0600 file
+]
 dev = [
+    "pbixtractor[ui]",
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
     "black>=23.0.0",
@@ -49,7 +56,7 @@ dev = [
 pbixtractor = "pbixtractor.cli:main"
 
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]  # license = "MIT" (an SPDX string)
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
