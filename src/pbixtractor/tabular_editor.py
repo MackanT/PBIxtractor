@@ -101,7 +101,10 @@ def add_tabular_editor_location(
     found = next(
         (
             candidate
-            for candidate in (folder / "Tabular Editor" / "TabularEditor.exe", folder / "TabularEditor.exe")
+            for candidate in (
+                folder / "Tabular Editor" / "TabularEditor.exe",
+                folder / "TabularEditor.exe",
+            )
             if candidate.is_file()
         ),
         None,
@@ -110,7 +113,9 @@ def add_tabular_editor_location(
         return None
     locations_file = locations_file or _default_locations_file()
     existing = locations_file.read_text().splitlines() if locations_file.is_file() else []
-    listed = [str(folder)] + [line for line in existing if line.strip() and line.strip() != str(folder)]
+    listed = [str(folder)] + [
+        line for line in existing if line.strip() and line.strip() != str(folder)
+    ]
     locations_file.parent.mkdir(parents=True, exist_ok=True)
     locations_file.write_text("\n".join(listed) + "\n")
     return found
@@ -356,7 +361,11 @@ SaveFile(System.IO.Path.Combine(@"%FOLDER%", "documentation.tsv"), tsv);
 
 
 def export_documentation_tsv(
-    exe: Path, bim_path: str | Path, output_path: str | Path, format_dax: bool = True, timeout: int = 300
+    exe: Path,
+    bim_path: str | Path,
+    output_path: str | Path,
+    format_dax: bool = True,
+    timeout: int = 300,
 ) -> Path:
     """
     Export model objects to documentation.tsv with Tabular Editor.

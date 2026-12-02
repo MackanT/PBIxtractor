@@ -36,15 +36,23 @@ from .test_semantic_model import BIM
 def model(**extra):
     """Sales (Amount double, hidden Key, calculated Big), Dim, and measures using them."""
     measures = [
-        {"name": "Total", "expression": "SUM ( Sales[Amount] )", "formatString": "#,0",
-         "displayFolder": "KPIs", "description": "All sales"},
+        {
+            "name": "Total",
+            "expression": "SUM ( Sales[Amount] )",
+            "formatString": "#,0",
+            "displayFolder": "KPIs",
+            "description": "All sales",
+        },
         {"name": "twice", "expression": "[Total] * 2", "isHidden": True},
         {"name": "Ratio", "expression": "DIVIDE ( [Total], [twice] )", "formatString": "0%"},
     ]
     sales = table(
         "Sales",
-        [col("Amount", "double", description="Amount in SEK"), col("Key", isHidden=True),
-         calc("Big", "boolean", expression="Sales[Amount] > 100")],
+        [
+            col("Amount", "double", description="Amount in SEK"),
+            col("Key", isHidden=True),
+            calc("Big", "boolean", expression="Sales[Amount] > 100"),
+        ],
         measures,
         description="Fact",
     )
@@ -53,8 +61,14 @@ def model(**extra):
 
 
 def rule(scope="Measure", conditions=(), any_=(), **extra):
-    data = {"id": "R1", "name": "Rule one", "severity": "Medium", "scope": scope,
-            "conditions": list(conditions), **extra}
+    data = {
+        "id": "R1",
+        "name": "Rule one",
+        "severity": "Medium",
+        "scope": scope,
+        "conditions": list(conditions),
+        **extra,
+    }
     if any_:
         data["any"] = list(any_)
     return data
@@ -135,7 +149,8 @@ def test_a_slow_pattern_times_out_with_one_warning(caplog):
 def test_column_properties():
     assert found(rule("Column", [cond("data_type", "equals", "double")])) == ["'Sales'[Amount]"]
     assert found(rule("Column", [cond("data_type", "in", ["String", "Boolean"])])) == [
-        "'Sales'[Big]", "'Dim'[Label]"
+        "'Sales'[Big]",
+        "'Dim'[Label]",
     ]
     assert found(rule("Column", [cond("hidden", "equals", True)])) == ["'Sales'[Key]"]
     assert found(rule("Column", [cond("display_folder", "equals", "texts")])) == ["'Dim'[Label]"]
@@ -167,8 +182,12 @@ def test_all_conditions_and_one_of_any():
         ("CalculatedColumn", cond("name", "matches", "."), "Column", "'Sales'[Big]"),
         ("Table", cond("hidden", "equals", True), "Table (Import)", "'Dim'"),
         ("Table", cond("description", "equals", "fact"), "Table (Import)", "'Sales'"),
-        ("Relationship", cond("name", "contains", "'Dim'[Key]"), "Relationship",
-         "'Sales'[Key] --> 'Dim'[Key]"),
+        (
+            "Relationship",
+            cond("name", "contains", "'Dim'[Key]"),
+            "Relationship",
+            "'Sales'[Key] --> 'Dim'[Key]",
+        ),
         ("Model", cond("name", "equals", "Model"), "Model", "Model"),
     ],
 )
@@ -178,11 +197,18 @@ def test_each_scope(scope, condition, object_type, object_name):
 
 
 def test_findings_carry_the_rule_metadata():
-    data = rule(conditions=[cond("name", "equals", "Total")], category="House style",
-                description="Why", severity="High")
+    data = rule(
+        conditions=[cond("name", "equals", "Total")],
+        category="House style",
+        description="Why",
+        severity="High",
+    )
     [violation] = evaluate_rule(data, model())
     assert (violation.rule, violation.category, violation.severity, violation.description) == (
-        "Rule one", "House style", "High", "Why"
+        "Rule one",
+        "House style",
+        "High",
+        "Why",
     )
     # category defaults to Custom
     [violation] = evaluate_rule(rule(conditions=[cond("name", "equals", "Total")]), model())
@@ -190,12 +216,34 @@ def test_findings_carry_the_rule_metadata():
 
 
 def test_allowed_values_for_the_form():
-    assert set(SCOPES) == {"Measure", "Column", "CalculatedColumn", "Table", "Relationship",
-                           "Model"}
-    assert set(OPS) == {"equals", "not_equals", "contains", "matches", "is_empty", "not_empty",
-                        "in"}
-    assert set(PROPERTIES) == {"name", "table", "description", "format_string", "data_type",
-                               "display_folder", "hidden", "expression", "dependants"}
+    assert set(SCOPES) == {
+        "Measure",
+        "Column",
+        "CalculatedColumn",
+        "Table",
+        "Relationship",
+        "Model",
+    }
+    assert set(OPS) == {
+        "equals",
+        "not_equals",
+        "contains",
+        "matches",
+        "is_empty",
+        "not_empty",
+        "in",
+    }
+    assert set(PROPERTIES) == {
+        "name",
+        "table",
+        "description",
+        "format_string",
+        "data_type",
+        "display_folder",
+        "hidden",
+        "expression",
+        "dependants",
+    }
     assert "Table" not in PROPERTIES["expression"]
 
 
@@ -218,8 +266,10 @@ def test_allowed_values_for_the_form():
         (rule(conditions=[cond("name", "equals")]), "needs a value"),
         (rule(conditions=[cond("name", "is_empty", "x")]), "takes no value"),
         (rule(conditions=[]), "no conditions"),
-        (rule(id="AVOID_FLOATING_POINT_DATA_TYPES", conditions=[cond("name", "is_empty")]),
-         "built-in"),
+        (
+            rule(id="AVOID_FLOATING_POINT_DATA_TYPES", conditions=[cond("name", "is_empty")]),
+            "built-in",
+        ),
     ],
 )
 def test_validate_rule(data, problem):
@@ -253,18 +303,25 @@ def test_yaml_that_does_not_parse(tmp_path):
 
 def test_invalid_rules_are_dropped_and_named(tmp_path):
     builtin = load_rules()[0].id
-    path = write(tmp_path / "rules.yaml", {
-        "version": 1,
-        "disabled": ["NO_SUCH_RULE", builtin.lower()],
-        "rules": [
-            GOOD,
-            rule(id="BAD_REGEX", conditions=[cond("name", "matches", "([")]),
-            {"name": "No id", "scope": "Measure", "severity": "Low",
-             "conditions": [cond("name", "is_empty")]},
-            dict(GOOD, name="Same id again"),
-            rule(id=builtin, conditions=[cond("name", "is_empty")]),
-        ],
-    })
+    path = write(
+        tmp_path / "rules.yaml",
+        {
+            "version": 1,
+            "disabled": ["NO_SUCH_RULE", builtin.lower()],
+            "rules": [
+                GOOD,
+                rule(id="BAD_REGEX", conditions=[cond("name", "matches", "([")]),
+                {
+                    "name": "No id",
+                    "scope": "Measure",
+                    "severity": "Low",
+                    "conditions": [cond("name", "is_empty")],
+                },
+                dict(GOOD, name="Same id again"),
+                rule(id=builtin, conditions=[cond("name", "is_empty")]),
+            ],
+        },
+    )
     loaded = load_rule_file(path)
     assert [r.id for r in loaded.rules] == ["GOOD"]
     assert loaded.disabled == [builtin]
@@ -324,10 +381,21 @@ def test_a_raising_custom_rule_goes_to_not_checked(monkeypatch, caplog):
 
 def test_save_and_load_round_trip(tmp_path):
     rules = [
-        rule_from_dict(rule(id="A", conditions=[cond("display_folder", "is_empty")],
-                            any_=[cond("name", "matches", "^[A-Z]")], description="Why")),
-        CustomRule(id="B", name="Tables described", scope="Table", severity="Low",
-                   conditions=(bpa_custom.Condition("description", "is_empty"),)),
+        rule_from_dict(
+            rule(
+                id="A",
+                conditions=[cond("display_folder", "is_empty")],
+                any_=[cond("name", "matches", "^[A-Z]")],
+                description="Why",
+            )
+        ),
+        CustomRule(
+            id="B",
+            name="Tables described",
+            scope="Table",
+            severity="Low",
+            conditions=(bpa_custom.Condition("description", "is_empty"),),
+        ),
     ]
     path = tmp_path / "sub" / "bpa_rules.yaml"
     save_rule_file(path, rules, ["AVOID_FLOATING_POINT_DATA_TYPES"])
@@ -337,8 +405,16 @@ def test_save_and_load_round_trip(tmp_path):
     assert loaded.disabled == ["AVOID_FLOATING_POINT_DATA_TYPES"]
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert list(data) == ["version", "disabled", "rules"] and data["version"] == 1
-    assert list(data["rules"][0]) == ["id", "name", "category", "severity", "description",
-                                      "scope", "conditions", "any"]
+    assert list(data["rules"][0]) == [
+        "id",
+        "name",
+        "category",
+        "severity",
+        "description",
+        "scope",
+        "conditions",
+        "any",
+    ]
     assert not list(path.parent.glob("*.tmp"))
     # mappings are written as given, in the file's key order
     save_rule_file(path, [{"scope": "Measure", **GOOD}])
@@ -363,9 +439,13 @@ def sample(tmp_path):
 
 
 def _measure(name="Total Amount"):
-    return {"id": "TOTAL_CHECK", "name": "Total measures are flagged", "severity": "High",
-            "scope": "Measure", "conditions": [{"property": "name", "op": "equals",
-                                                "value": name}]}
+    return {
+        "id": "TOTAL_CHECK",
+        "name": "Total measures are flagged",
+        "severity": "High",
+        "scope": "Measure",
+        "conditions": [{"property": "name", "op": "equals", "value": name}],
+    }
 
 
 def _run(sample, **options):
@@ -392,16 +472,18 @@ def test_a_run_uses_the_user_rule_file(sample):
 
 
 def test_rule_file_problems_are_warnings_naming_the_rule(sample):
-    path = write(sample / "mine.yaml", {
-        "rules": [_measure(), dict(_measure(), id="BROKEN", scope="Galaxy")],
-        "disabled": ["NOT_A_RULE"],
-    })
+    path = write(
+        sample / "mine.yaml",
+        {
+            "rules": [_measure(), dict(_measure(), id="BROKEN", scope="Galaxy")],
+            "disabled": ["NOT_A_RULE"],
+        },
+    )
     result = _run(sample, bpa_rules=path)
     assert result.status == "warnings"
     assert "Custom model quality rule BROKEN: bad scope" in result.logs
     assert "Custom model quality rule NOT_A_RULE:" in result.logs
-    assert any(v.rule == "Total measures are flagged"
-               for v in result.documentation.bpa_violations)
+    assert any(v.rule == "Total measures are flagged" for v in result.documentation.bpa_violations)
 
 
 def test_a_missing_rule_file_is_a_warning(sample):
@@ -421,6 +503,15 @@ def test_bpa_rules_on_catalog_add(sample, monkeypatch):
     monkeypatch.setattr("pbixtractor.batch.run_batch", fake_run_batch)
     path = sample / "mine.yaml"
     with pytest.raises(SystemExit):
-        main(["catalog", "add", str(sample / "catalog"), str(sample / "Sample.pbix"),
-              "--bpa-rules", str(path), "-q"])
+        main(
+            [
+                "catalog",
+                "add",
+                str(sample / "catalog"),
+                str(sample / "Sample.pbix"),
+                "--bpa-rules",
+                str(path),
+                "-q",
+            ]
+        )
     assert seen["bpa_rules"] == path

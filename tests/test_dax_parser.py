@@ -18,7 +18,7 @@ SAMPLES = [
     "'Sales Data'[Amount] && [M] || NOT ( a <> b ) == c <= d >= e < f > g & \"t\"",
     "// line\n-- other line\n/* block\n */ { 1, 2 } . x",
     "PERCENTILE.INC ( T[C], 0.5 ) ? ~ ` | @",
-    "'Bob''s'[X]]Y] & \"say \"\"hi\"\"\"",
+    '\'Bob\'\'s\'[X]]Y] & "say ""hi"""',
     "/* never closed",
     '"never closed',
     "'never closed",
@@ -164,7 +164,10 @@ def test_unqualified_names_resolve_in_tabular_editors_order():
 
 def test_calculated_column_resolves_its_own_table_column():
     model = _model([_table("Sales", SALES), _table("Other", ["Amount"])])
-    assert _targets(model, "Sales", "Big") == [("Column", "Sales[Amount]"), ("Column", "Sales[Qty]")]
+    assert _targets(model, "Sales", "Big") == [
+        ("Column", "Sales[Amount]"),
+        ("Column", "Sales[Qty]"),
+    ]
 
 
 def test_comments_and_strings_are_ignored():
@@ -218,7 +221,9 @@ def test_bare_table_and_redundant_table_ref():
     ])  # fmt: skip
     assert _targets(model, "Sales", "Rows") == [("Table", "'Sales'")]
     assert _targets(model, "Sales", "Sum") == [("Column", "Sales[Amount]")]
-    assert _targets(model, "Sales", "Both") == [("Column", "Sales[Amount]")]  # listed once, no table
+    assert _targets(model, "Sales", "Both") == [
+        ("Column", "Sales[Amount]")
+    ]  # listed once, no table
     assert _targets(model, "Sales", "Quoted") == [("Table", "'Sales Data'")]
 
 

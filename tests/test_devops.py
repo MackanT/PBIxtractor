@@ -54,7 +54,9 @@ def _with_sibling_reports(files: dict[str, bytes]) -> dict[str, bytes]:
     extra = {}
     for path, content in files.items():
         if path.startswith("/Reports/Sample.Report/"):
-            extra[path.replace("/Reports/Sample.Report/", "/Detail/Sample Detail.Report/")] = content
+            extra[path.replace("/Reports/Sample.Report/", "/Detail/Sample Detail.Report/")] = (
+                content
+            )
             extra[path.replace("/Reports/Sample.Report/", "/Other/Other.Report/")] = content
     extra["/Detail/Sample Detail.Report/definition.pbir"] = json.dumps(
         {"datasetReference": {"byPath": {"path": "../../Reports/Sample.SemanticModel"}}}
@@ -83,13 +85,28 @@ class FakeDevOps(DevOpsClient):
         if path == "/contoso/_apis/projects":
             return 200, {}, {"value": [{"name": "Finance"}, {"name": "BI Team"}]}
         if path == "/contoso/BI Team/_apis/git/repositories":
-            return 200, {}, {"value": [{"id": "r1", "name": "reports", "defaultBranch": "refs/heads/main"}]}
+            return (
+                200,
+                {},
+                {"value": [{"id": "r1", "name": "reports", "defaultBranch": "refs/heads/main"}]},
+            )
         if path.endswith("/refs"):
             return 200, {}, {"value": [{"name": "refs/heads/main"}, {"name": "refs/heads/dev"}]}
         if path.endswith("/commits"):
             assert query["searchCriteria.itemPath"] == "/Reports/Sample.Report"
-            return 200, {}, {"value": [{"commitId": "a1b2c3d4e5f6", "comment": "Fix KPI\n\nmore",
-                                        "author": {"name": "Ada", "date": "2026-09-01T10:00:00Z"}}]}
+            return (
+                200,
+                {},
+                {
+                    "value": [
+                        {
+                            "commitId": "a1b2c3d4e5f6",
+                            "comment": "Fix KPI\n\nmore",
+                            "author": {"name": "Ada", "date": "2026-09-01T10:00:00Z"},
+                        }
+                    ]
+                },
+            )
         if path.endswith("/items") and query.get("$format") == "zip":
             folder = query["path"]
             name = folder.rsplit("/", 1)[-1]
@@ -98,13 +115,21 @@ class FakeDevOps(DevOpsClient):
                 for file, content in self.repo_files.items():
                     if file.startswith(folder + "/"):
                         relative = file[len(folder) + 1 :]
-                        archive.writestr(f"{name}/{relative}" if self.prefix_folder else relative, content)
+                        archive.writestr(
+                            f"{name}/{relative}" if self.prefix_folder else relative, content
+                        )
             return 200, {}, buffer.getvalue()
         if path.endswith("/items") and "path" in query:  # one file
             return 200, {}, self.repo_files[query["path"]]
         if path.endswith("/items"):
-            return 200, {}, {"value": [{"path": f, "isFolder": False} for f in self.repo_files]
-                                      + [{"path": "/Reports", "isFolder": True}]}
+            return (
+                200,
+                {},
+                {
+                    "value": [{"path": f, "isFolder": False} for f in self.repo_files]
+                    + [{"path": "/Reports", "isFolder": True}]
+                },
+            )
         raise AssertionError(f"unexpected call {method} {url}")
 
 
@@ -126,13 +151,19 @@ def test_parse_devops_url():
         "?path=/Reports/Sample.Report/definition/report.json&version=GCa1b2c3d&_a=contents"
     )
     assert (location.org, location.project, location.repo) == (
-        "https://dev.azure.com/contoso", "BI Team", "reports")
+        "https://dev.azure.com/contoso",
+        "BI Team",
+        "reports",
+    )
     assert location.path == "/Reports/Sample.Report"
     assert (location.version, location.version_type) == ("a1b2c3d", "commit")
 
     old_style = parse_devops_url("https://contoso.visualstudio.com/Proj/_git/Repo?path=/Sales.pbip")
     assert (old_style.org, old_style.path, old_style.version) == (
-        "https://contoso.visualstudio.com", "/Sales.Report", "")
+        "https://contoso.visualstudio.com",
+        "/Sales.Report",
+        "",
+    )
     with pytest.raises(ValueError, match="_git"):
         parse_devops_url("https://dev.azure.com/contoso/Proj")
     with pytest.raises(ValueError, match="PBIP"):
@@ -142,25 +173,37 @@ def test_parse_devops_url():
 def test_parse_short_devops_url_without_project():
     location = parse_devops_url("https://dev.azure.com/contoso/_git/Reports?path=/Sales.Report")
     assert (location.org, location.project, location.repo) == (
-        "https://dev.azure.com/contoso", "Reports", "Reports")
+        "https://dev.azure.com/contoso",
+        "Reports",
+        "Reports",
+    )
     old_style = parse_devops_url("https://contoso.visualstudio.com/_git/Reports?path=/Sales.Report")
     assert (old_style.project, old_style.repo) == ("Reports", "Reports")
 
 
 @pytest.mark.parametrize(
     "org",
-    ["http://contoso.visualstudio.com", "https://evil.example/contoso", "https://dev.azure.com.evil.example"],
+    [
+        "http://contoso.visualstudio.com",
+        "https://evil.example/contoso",
+        "https://dev.azure.com.evil.example",
+    ],
 )
 def test_tokens_are_only_sent_to_azure_devops(org):
     with pytest.raises(ApiError, match="Not an Azure DevOps address"):
         DevOpsClient(org, credential=object())
     # dev.azure.com links are always rewritten to https
-    assert DevOpsClient("http://dev.azure.com/contoso", credential=object()).org.startswith("https://")
+    assert DevOpsClient("http://dev.azure.com/contoso", credential=object()).org.startswith(
+        "https://"
+    )
 
 
 def test_extra_devops_hosts_can_be_allowed(monkeypatch):
     monkeypatch.setenv("PBIXTRACTOR_DEVOPS_HOSTS", "tfs.contoso.local")
-    assert DevOpsClient("https://tfs.contoso.local", credential=object()).org == "https://tfs.contoso.local"
+    assert (
+        DevOpsClient("https://tfs.contoso.local", credential=object()).org
+        == "https://tfs.contoso.local"
+    )
 
 
 def test_parse_version():
@@ -177,16 +220,28 @@ def test_listing(tmp_path):
     assert client.branches("BI Team", "reports") == ["dev", "main"]
     assert client.find_reports("BI Team", "reports", "main") == ["/Reports/Sample.Report"]
     commits = client.commits("BI Team", "reports", "/Reports/Sample.Report", "main")
-    assert commits == [{"id": "a1b2c3d4e5f6", "short": "a1b2c3d4", "comment": "Fix KPI",
-                        "author": "Ada", "date": "2026-09-01"}]
+    assert commits == [
+        {
+            "id": "a1b2c3d4e5f6",
+            "short": "a1b2c3d4",
+            "comment": "Fix KPI",
+            "author": "Ada",
+            "date": "2026-09-01",
+        }
+    ]
 
 
 @pytest.mark.parametrize("prefix_folder", [True, False])
 def test_fetch_report_at_a_commit(tmp_path, prefix_folder):
     client = FakeDevOps(_repo_files(tmp_path), prefix_folder=prefix_folder)
     fetched = fetch_report(
-        client, "BI Team", "reports", "/Reports/Sample.pbip", tmp_path / "out",
-        version="a1b2c3d", version_type="commit",
+        client,
+        "BI Team",
+        "reports",
+        "/Reports/Sample.pbip",
+        tmp_path / "out",
+        version="a1b2c3d",
+        version_type="commit",
     )
     assert fetched.report_folder == (tmp_path / "out" / "Reports" / "Sample.Report").resolve()
     assert (fetched.model_path / "definition" / "model.tmdl").is_file()
@@ -209,7 +264,12 @@ def test_fetch_uses_default_branch(tmp_path, monkeypatch):
 def test_fetch_all_reports_on_the_model(tmp_path):
     client = FakeDevOps(_with_sibling_reports(_repo_files(tmp_path)))
     fetched = fetch_report(
-        client, "BI Team", "reports", "/Reports/Sample.Report", tmp_path / "out", "main",
+        client,
+        "BI Team",
+        "reports",
+        "/Reports/Sample.Report",
+        tmp_path / "out",
+        "main",
         all_reports=True,
     )
     names = [folder.name for folder in fetched.report_folders]
@@ -224,8 +284,18 @@ def test_cli_extract_all_reports_from_devops(tmp_path, monkeypatch, capsys):
     output = tmp_path / "doc"
     url = "https://dev.azure.com/contoso/BI%20Team/_git/reports?path=/Reports/Sample.Report"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", "--devops", url, "--all-reports", "-o", str(output),
-              "--no-tabular-editor", "-q"])
+        main(
+            [
+                "extract",
+                "--devops",
+                url,
+                "--all-reports",
+                "-o",
+                str(output),
+                "--no-tabular-editor",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0, capsys.readouterr().err
     document = json.loads((output / "Sample.json").read_text(encoding="utf-8"))  # model name
     pages = [page["name"] for page in document["report"]["pages"]]
@@ -235,12 +305,12 @@ def test_cli_extract_all_reports_from_devops(tmp_path, monkeypatch, capsys):
 def test_report_bound_to_service_model(tmp_path):
     client = FakeDevOps(_repo_files(tmp_path, bound_by_path=False))
     with pytest.raises(ApiError, match="Fabric workspace instead"):
-        fetch_report(client, "BI Team", "reports", "/Reports/Sample.Report", tmp_path / "out", "main")
+        fetch_report(
+            client, "BI Team", "reports", "/Reports/Sample.Report", tmp_path / "out", "main"
+        )
 
 
-@pytest.mark.parametrize(
-    "path", ["/a/../b", "..", "/a\\..\\b", "/C:/Windows", "/a//b", "/./a", ""]
-)
+@pytest.mark.parametrize("path", ["/a/../b", "..", "/a\\..\\b", "/C:/Windows", "/a//b", "/./a", ""])
 def test_unsafe_repository_paths_are_refused(path):
     with pytest.raises(ApiError, match="Unsafe path"):
         safe_repo_path(path)
@@ -259,7 +329,9 @@ def test_malicious_model_reference_cannot_touch_other_folders(tmp_path):
         ).encode()
         client = FakeDevOps(files)
         with pytest.raises(ApiError):
-            fetch_report(client, "BI Team", "reports", "/Reports/Sample.Report", tmp_path / "out", "main")
+            fetch_report(
+                client, "BI Team", "reports", "/Reports/Sample.Report", tmp_path / "out", "main"
+            )
         assert (victim / "keep.txt").read_text() == "precious"
 
 
@@ -282,8 +354,19 @@ def test_cli_extract_from_devops(tmp_path, monkeypatch, capsys):
     output = tmp_path / "doc"
     url = "https://dev.azure.com/contoso/BI%20Team/_git/reports?path=/Reports/Sample.Report&version=GBmain"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", "--devops", url, "--ref", "tag:v1", "-o", str(output),
-              "--no-tabular-editor", "-q"])
+        main(
+            [
+                "extract",
+                "--devops",
+                url,
+                "--ref",
+                "tag:v1",
+                "-o",
+                str(output),
+                "--no-tabular-editor",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0, capsys.readouterr().err
     assert (output / "Sample.xlsx").is_file()
     zips = [q for p, q in client.calls if q.get("$format") == "zip"]
@@ -298,14 +381,32 @@ def test_cli_devops_list(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Branches: dev, main" in out and "/Reports/Sample.Report" in out
     with pytest.raises(SystemExit):
-        main(["devops", "list", "contoso", "BI Team", "reports", "--history", "/Reports/Sample.Report"])
+        main(
+            [
+                "devops",
+                "list",
+                "contoso",
+                "BI Team",
+                "reports",
+                "--history",
+                "/Reports/Sample.Report",
+            ]
+        )
     assert "a1b2c3d4  2026-09-01  Ada: Fix KPI" in capsys.readouterr().out
 
 
 def _bound_to_service(files: dict, report: str, model_id: str) -> dict:
-    files[f"{report}/definition.pbir"] = json.dumps({"version": "4.0", "datasetReference": {"byConnection": {
-        "connectionString": "Data Source=powerbi://api.powerbi.com/v1.0/myorg/Sales%20WS;"
-                            f"semanticmodelid={model_id}"}}}).encode()
+    files[f"{report}/definition.pbir"] = json.dumps(
+        {
+            "version": "4.0",
+            "datasetReference": {
+                "byConnection": {
+                    "connectionString": "Data Source=powerbi://api.powerbi.com/v1.0/myorg/Sales%20WS;"
+                    f"semanticmodelid={model_id}"
+                }
+            },
+        }
+    ).encode()
     return files
 
 
@@ -314,14 +415,20 @@ def test_a_report_on_a_published_model_gets_it_from_the_service(tmp_path):
     finds the other reports on the same published model."""
     from pbixtractor.semantic_model import read_model
 
-    model_id, other_model = "44444444-4444-4444-4444-444444444444", "99999999-9999-9999-9999-999999999999"
+    model_id, other_model = (
+        "44444444-4444-4444-4444-444444444444",
+        "99999999-9999-9999-9999-999999999999",
+    )
     files = _repo_files(tmp_path, bound_by_path=False)
     for path, content in list(files.items()):
         if path.startswith("/Reports/Sample.Report/"):
             files[path.replace("/Reports/Sample.Report/", "/Detail/Detail.Report/")] = content
             files[path.replace("/Reports/Sample.Report/", "/Other/Other.Report/")] = content
-    for report, model in (("/Reports/Sample.Report", model_id), ("/Detail/Detail.Report", model_id),
-                          ("/Other/Other.Report", other_model)):
+    for report, model in (
+        ("/Reports/Sample.Report", model_id),
+        ("/Detail/Detail.Report", model_id),
+        ("/Other/Other.Report", other_model),
+    ):
         _bound_to_service(files, report, model)
 
     model_folder = tmp_path / "service" / "Sample Model.SemanticModel"
@@ -335,8 +442,16 @@ def test_a_report_on_a_published_model_gets_it_from_the_service(tmp_path):
             target.write_text(text, encoding="utf-8")
         return model_folder
 
-    fetched = fetch_report(FakeDevOps(files), "BI Team", "reports", "/Reports/Sample.Report",
-                           tmp_path / "out", "main", all_reports=True, connected_model=connected_model)
+    fetched = fetch_report(
+        FakeDevOps(files),
+        "BI Team",
+        "reports",
+        "/Reports/Sample.Report",
+        tmp_path / "out",
+        "main",
+        all_reports=True,
+        connected_model=connected_model,
+    )
     assert fetched.model_path == model_folder and len(asked) == 1
     assert sorted(f.name for f in fetched.report_folders) == ["Detail.Report", "Sample.Report"]
     assert read_model(fetched.model_path).tables
@@ -349,7 +464,11 @@ def test_parse_a_repository_url():
         "https://dev.azure.com/contoso/BI%20Team/_git/reports?path=/Reports/Finance&version=GBdev",
         report=False,
     )
-    assert (folder.path, folder.version, folder.version_type) == ("/Reports/Finance", "dev", "branch")
+    assert (folder.path, folder.version, folder.version_type) == (
+        "/Reports/Finance",
+        "dev",
+        "branch",
+    )
     with pytest.raises(ApiError, match="Unsafe"):
         parse_devops_url("https://dev.azure.com/c/P/_git/R?path=/../x", report=False)
 
@@ -363,15 +482,32 @@ def test_fetch_model_reports_downloads_the_reports_and_their_model(tmp_path):
 
     client = Failing(_with_sibling_reports(_repo_files(tmp_path)))
     fetched = fetch_model_reports(
-        client, "BI Team", "reports", "/Reports/Sample.SemanticModel",
+        client,
+        "BI Team",
+        "reports",
+        "/Reports/Sample.SemanticModel",
         ["/Reports/Sample.Report", "/Detail/Sample Detail.Report", "/Other/Other.Report"],
-        tmp_path / "dl", "main",
+        tmp_path / "dl",
+        "main",
     )
     assert [f.name for f in fetched.report_folders] == ["Sample.Report", "Sample Detail.Report"]
     assert fetched.model_path == tmp_path / "dl" / "Reports" / "Sample.SemanticModel"
     assert fetched.skipped == ["/Other/Other.Report: HTTP 404: not found"]
-    source = json.loads((tmp_path / "dl" / "Detail" / "Sample Detail.devops_source.json").read_text(encoding="utf-8"))
-    assert source["semantic_model"] == "/Reports/Sample.SemanticModel" and source["version"] == "main"
+    source = json.loads(
+        (tmp_path / "dl" / "Detail" / "Sample Detail.devops_source.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert (
+        source["semantic_model"] == "/Reports/Sample.SemanticModel" and source["version"] == "main"
+    )
     with pytest.raises(ApiError, match="published semantic model"):
-        fetch_model_reports(client, "BI Team", "reports", "service:abc", ["/Reports/Sample.Report"],
-                            tmp_path / "dl2", "main")
+        fetch_model_reports(
+            client,
+            "BI Team",
+            "reports",
+            "service:abc",
+            ["/Reports/Sample.Report"],
+            tmp_path / "dl2",
+            "main",
+        )

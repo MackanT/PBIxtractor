@@ -52,7 +52,9 @@ def _column_name(key: str) -> str:
 class FabricClient(RestClient):
     """Minimal Fabric REST client: list workspaces/items and download item definitions."""
 
-    def __init__(self, credential=None, api: str = API, sleep: Callable[[float], None] = time.sleep):
+    def __init__(
+        self, credential=None, api: str = API, sleep: Callable[[float], None] = time.sleep
+    ):
         """
         Args:
             credential: Object with get_token(scope) (default: azure_auth.get_credential())
@@ -145,7 +147,10 @@ class FabricClient(RestClient):
         return (body or {}).get("definition", {}).get("parts", [])
 
     def _wait_for_operation(
-        self, headers: dict, timeout: float = 600, progress: Optional[Callable[[float], None]] = None
+        self,
+        headers: dict,
+        timeout: float = 600,
+        progress: Optional[Callable[[float], None]] = None,
     ) -> dict:
         headers = {k.lower(): v for k, v in headers.items()}
         operation = headers.get("x-ms-operation-id")
@@ -264,7 +269,9 @@ def _download_report(client: FabricClient, ws: dict, rep: dict, folder: Path, sa
             ws["id"],
             rep["id"],
             "reports",
-            progress=lambda s: say(f"Report {rep['displayName']}: Fabric is preparing it ({s:.0f} s)"),
+            progress=lambda s: say(
+                f"Report {rep['displayName']}: Fabric is preparing it ({s:.0f} s)"
+            ),
         )
     except FabricError as error:
         raise FabricError(
@@ -315,7 +322,9 @@ def download_semantic_model(
         model["id"],
         "semanticModels",
         "TMDL",
-        progress=lambda s: say(f"Semantic model {model['displayName']}: Fabric is preparing it ({s:.0f} s)"),
+        progress=lambda s: say(
+            f"Semantic model {model['displayName']}: Fabric is preparing it ({s:.0f} s)"
+        ),
     )
     folder = Path(destination) / f"{safe_name(model['displayName'])}.SemanticModel"
     write_parts(parts, folder)
@@ -335,7 +344,11 @@ def find_semantic_model(
     say = say or (lambda text: None)
     workspaces = client.workspaces()
     if workspace:
-        named = [w for w in workspaces if workspace.lower() in (w["id"].lower(), w["displayName"].lower())]
+        named = [
+            w
+            for w in workspaces
+            if workspace.lower() in (w["id"].lower(), w["displayName"].lower())
+        ]
         workspaces = named + [w for w in workspaces if w not in named]
     for ws in workspaces:
         say(f"Looking for the semantic model in {ws['displayName']}")
@@ -577,14 +590,17 @@ def fetch_model_reports(
     for ws, rep in reports:
         try:
             folders.append(
-                _fetch_bound_report(client, ws, rep, destination, used_names, model_ws, model, model_folder, say)
+                _fetch_bound_report(
+                    client, ws, rep, destination, used_names, model_ws, model, model_folder, say
+                )
             )
             downloaded.append((ws, rep))
         except FabricError as error:
             skipped.append(f"{rep['displayName']} ({ws['displayName']}): {error}")
     if not folders:
         raise FabricError(
-            f"None of the reports on {model['displayName']} could be downloaded: " + "; ".join(skipped)
+            f"None of the reports on {model['displayName']} could be downloaded: "
+            + "; ".join(skipped)
         )
     first_ws, first = downloaded[0]
     return FetchedReport(

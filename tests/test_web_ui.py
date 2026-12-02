@@ -58,9 +58,18 @@ class FakeAccounts:
         self.waits: list[bool] = []  # account_snapshot()'s wait= of each call
         self.stamps = 0  # accounts_changed_since() calls: the cheap look at the file
         self._login = threading.Lock()
-        for name in ("account_snapshot", "accounts", "active_account", "accounts_changed_since",
-                     "use_account", "add_account", "ensure_account", "remove_account",
-                     "sign_in_in_progress", "token_cache_encrypted"):
+        for name in (
+            "account_snapshot",
+            "accounts",
+            "active_account",
+            "accounts_changed_since",
+            "use_account",
+            "add_account",
+            "ensure_account",
+            "remove_account",
+            "sign_in_in_progress",
+            "token_cache_encrypted",
+        ):
             monkeypatch.setattr(azure_auth, name, getattr(self, name))
 
     def _readable(self) -> None:
@@ -224,8 +233,13 @@ def test_page_has_no_tabular_editor_or_desktop_parts(sample):
 def test_old_stored_choices_for_removed_options_are_ignored(sample):
     """Choices remembered by an older version (Tabular Editor folder, switches) neither break
     the page nor reach a run, and are never written again."""
-    old = {"te_folder": r"C:\Tools\TabularEditor", "tabular_editor_analysis": False,
-           "tabular_editor_tsv": True, "te_analysis": False, "te_tsv": True}
+    old = {
+        "te_folder": r"C:\Tools\TabularEditor",
+        "tabular_editor_analysis": False,
+        "tabular_editor_tsv": True,
+        "te_analysis": False,
+        "te_tsv": True,
+    }
 
     async def scenario(user):
         web_ui.stored_choices().update(old)
@@ -256,8 +270,10 @@ def test_run_passes_no_tabular_editor_option_and_logs_no_note(sample, monkeypatc
         await user.open("/")
         user.find(marker="report").type(str(sample / "Sample.pbix"))
         user.find("Create documentation").click()
-        await _wait_for(lambda: bool(seen) and (sample / "output" / "Sample" / "Sample.xlsx").is_file(),
-                        timeout=60)
+        await _wait_for(
+            lambda: bool(seen) and (sample / "output" / "Sample" / "Sample.xlsx").is_file(),
+            timeout=60,
+        )
         await user.should_see("Lineage")
 
     _simulate(scenario)
@@ -283,7 +299,9 @@ def test_changing_the_report_replaces_the_found_model_but_not_a_chosen_one(sampl
     other = sample / "other"
     other.mkdir()
     (other / "Other.pbix").write_bytes((sample / "Sample.pbix").read_bytes())
-    (other / "Other.bim").write_text((sample / "Sample.bim").read_text(encoding="utf-8"), encoding="utf-8")
+    (other / "Other.bim").write_text(
+        (sample / "Sample.bim").read_text(encoding="utf-8"), encoding="utf-8"
+    )
 
     async def scenario(user):
         await user.open("/")
@@ -451,13 +469,17 @@ def test_document_a_report_from_devops(sample, monkeypatch):
         await _choose(user, "devops_org", "contoso")
         user.find(marker="devops_load").click()
         await _wait_for(lambda: _options(user, "devops_project"))
-        await _choose(user, "devops_project", "BI Team", until=lambda: _options(user, "devops_repo"))
+        await _choose(
+            user, "devops_project", "BI Team", until=lambda: _options(user, "devops_repo")
+        )
         # the repository's default branch is preselected, and its reports listed
         await _choose(user, "devops_repo", "reports", until=lambda: _value(user, "devops_branch"))
         assert _value(user, "devops_branch") == "main"
         await _wait_for(lambda: _options(user, "devops_report"))
         await _choose(
-            user, "devops_report", "/Reports/Sample.Report",
+            user,
+            "devops_report",
+            "/Reports/Sample.Report",
             until=lambda: len(_options(user, "devops_version")) > 1,
         )
         assert "a1b2c3d4" in list(_options(user, "devops_version").values())[1]  # commit history
@@ -490,7 +512,9 @@ def test_document_a_report_from_fabric(sample, monkeypatch):
         await user.should_see("Choose a report first.")
         user.find(marker="fabric_load").click()
         await _wait_for(lambda: _options(user, "fabric_workspace"))
-        await _choose(user, "fabric_workspace", WS_SALES, until=lambda: _options(user, "fabric_report"))
+        await _choose(
+            user, "fabric_workspace", WS_SALES, until=lambda: _options(user, "fabric_report")
+        )
         await _choose(user, "fabric_report", REPORT_ID)
         await _choose(user, "fabric_all_reports", True)  # model mode
         user.find("Create documentation").click()
@@ -539,9 +563,13 @@ def test_log_count_counts_messages_not_lines():
 
 
 def test_bookmark_filter_text():
-    captured = {"captures": ["Data", "Display"], "filters": [{"text": "Sales: T[C] = 1"},
-                                                             {"text": "All pages: T[D] = 2 (changed)"}]}
-    assert web_ui._bookmark_filter_text(captured) == "Sales: T[C] = 1\nAll pages: T[D] = 2 (changed)"
+    captured = {
+        "captures": ["Data", "Display"],
+        "filters": [{"text": "Sales: T[C] = 1"}, {"text": "All pages: T[D] = 2 (changed)"}],
+    }
+    assert (
+        web_ui._bookmark_filter_text(captured) == "Sales: T[C] = 1\nAll pages: T[D] = 2 (changed)"
+    )
     assert web_ui._bookmark_filter_text({"captures": ["Display"], "filters": []}) == (
         "(does not capture data)"
     )
@@ -599,8 +627,12 @@ def test_dropped_reports_on_one_model_are_documented_together(sample):
 
     async def scenario(user):
         await user.open("/")
-        await _drop(_element(user, "upload"),
-                    ("First.pbix", report), ("Second.pbix", report), ("Shared.bim", model))
+        await _drop(
+            _element(user, "upload"),
+            ("First.pbix", report),
+            ("Second.pbix", report),
+            ("Shared.bim", model),
+        )
         assert _value(user, "model") == str(uploads / "Shared.bim")
         assert _value(user, "report") == str(uploads / "First.pbix")
         await user.should_see(marker="together")
@@ -625,8 +657,13 @@ def test_dropped_reports_on_different_models_are_documented_separately(sample):
 
     async def scenario(user):
         await user.open("/")
-        await _drop(_element(user, "upload"), ("First.pbix", report), ("First.bim", model),
-                    ("Second.pbix", report), ("Second.bim", model))
+        await _drop(
+            _element(user, "upload"),
+            ("First.pbix", report),
+            ("First.bim", model),
+            ("Second.pbix", report),
+            ("Second.bim", model),
+        )
         await user.should_see("2 models: each is documented separately")  # before the run
         user.find("Create documentation").click()
         await _batch_done(user)
@@ -634,7 +671,10 @@ def test_dropped_reports_on_different_models_are_documented_separately(sample):
         # Each report with the model named like it, both in the catalog
         assert (sample / "output" / "First" / "First.xlsx").is_file()
         assert (sample / "output" / "Second" / "Second.xlsx").is_file()
-        assert sorted(e["name"] for e in list_entries(sample / "output" / "_catalog")) == ["First", "Second"]
+        assert sorted(e["name"] for e in list_entries(sample / "output" / "_catalog")) == [
+            "First",
+            "Second",
+        ]
         await user.should_see(marker="batch_catalog")
         await user.should_see(marker="batch_cross_lineage")  # both models in one lineage viewer
         # A model's Details: its full result, as after a single run
@@ -680,7 +720,9 @@ def test_a_whole_fabric_workspace_is_documented_model_by_model(sample, monkeypat
         user.find(marker="fabric_plan_list").click()
         await _wait_for(lambda: len(_any_element(user, "fabric_plan_table").rows) == 2)
         # What cannot be documented is listed with the reason
-        assert {e.text for e in user.find(marker="fabric_plan_skipped").elements} == {"Cannot be documented (3)"}
+        assert {e.text for e in user.find(marker="fabric_plan_skipped").elements} == {
+            "Cannot be documented (3)"
+        }
         await user.should_see("Paginated report - not supported")
         # Nothing is ticked at first: nothing runs
         user.find("Create documentation").click()
@@ -697,7 +739,10 @@ def test_a_whole_fabric_workspace_is_documented_model_by_model(sample, monkeypat
         assert [r["name"] for r in doc["reports"]] == ["Sales Detail", "Sales Overview"]
         sales = next(t for t in doc["model"]["tables"] if t["name"] == "Sales")
         assert sales["rows"] == 1000  # statistics from the service, as for a single report
-        assert {e["name"] for e in list_entries(sample / "output" / "_catalog")} == {"Finance", "Sales Model"}
+        assert {e["name"] for e in list_entries(sample / "output" / "_catalog")} == {
+            "Finance",
+            "Sales Model",
+        }
 
     _simulate(scenario)
 
@@ -722,9 +767,21 @@ def test_an_uploaded_live_connected_pbix_gets_its_model_from_fabric(sample, monk
     from .test_fabric import MODEL_ID, WS_MODELS, FakeFabric, _report_parts
 
     with zipfile.ZipFile(sample / "Sample.pbix", "a") as archive:
-        archive.writestr("Connections", json.dumps({"Version": 3, "Connections": [{
-            "ConnectionType": "pbiServiceLive", "PbiModelDatabaseName": MODEL_ID,
-            "ConnectionString": "Data Source=pbiazure://api.powerbi.com"}]}))
+        archive.writestr(
+            "Connections",
+            json.dumps(
+                {
+                    "Version": 3,
+                    "Connections": [
+                        {
+                            "ConnectionType": "pbiServiceLive",
+                            "PbiModelDatabaseName": MODEL_ID,
+                            "ConnectionString": "Data Source=pbiazure://api.powerbi.com",
+                        }
+                    ],
+                }
+            ),
+        )
     client = FakeFabric(_report_parts(sample / "x", "Shared Models"), model_workspace=WS_MODELS)
     monkeypatch.setattr(web_sources, "make_fabric_client", lambda: client)
     monkeypatch.setattr("pbixtractor.service_stats.make_client", lambda: client)
@@ -738,7 +795,9 @@ def test_an_uploaded_live_connected_pbix_gets_its_model_from_fabric(sample, monk
         await user.should_see("Lineage", retries=100)
         doc = json.loads((sample / "output" / "Thin" / "Thin.json").read_text(encoding="utf-8"))
         assert next(t for t in doc["model"]["tables"] if t["name"] == "Sales")["rows"] == 1000
-        assert (sample / "output" / "_fabric" / "Shared Models" / "Sample Model.SemanticModel").is_dir()
+        assert (
+            sample / "output" / "_fabric" / "Shared Models" / "Sample Model.SemanticModel"
+        ).is_dir()
 
     _simulate(scenario)
 
@@ -747,7 +806,9 @@ def test_a_devops_report_on_a_published_model_gets_it_from_fabric(sample, monkey
     from .test_devops import FakeDevOps, _bound_to_service, _repo_files
     from .test_fabric import MODEL_ID, WS_SALES, FakeFabric, _report_parts
 
-    files = _bound_to_service(_repo_files(sample, bound_by_path=False), "/Reports/Sample.Report", MODEL_ID)
+    files = _bound_to_service(
+        _repo_files(sample, bound_by_path=False), "/Reports/Sample.Report", MODEL_ID
+    )
     devops_client = FakeDevOps(files)
     fabric_client = FakeFabric(_report_parts(sample / "x", "Sales WS"), model_workspace=WS_SALES)
     monkeypatch.setattr(web_sources, "make_devops_client", lambda org: devops_client)
@@ -760,7 +821,9 @@ def test_a_devops_report_on_a_published_model_gets_it_from_fabric(sample, monkey
         await _choose(user, "devops_org", "contoso")
         user.find(marker="devops_load").click()
         await _wait_for(lambda: _options(user, "devops_project"))
-        await _choose(user, "devops_project", "BI Team", until=lambda: _options(user, "devops_repo"))
+        await _choose(
+            user, "devops_project", "BI Team", until=lambda: _options(user, "devops_repo")
+        )
         await _choose(user, "devops_repo", "reports", until=lambda: _value(user, "devops_branch"))
         await _wait_for(lambda: _options(user, "devops_report"))
         await _choose(user, "devops_report", "/Reports/Sample.Report")
@@ -804,9 +867,20 @@ def test_the_page_says_where_the_model_comes_from(sample):
         return buffer.getvalue()
 
     thick = with_entry("DataModel", b"\x00")
-    thin = with_entry("Connections", json.dumps({"Connections": [{
-        "ConnectionType": "pbiServiceLive", "PbiModelDatabaseName": "44444444-4444-4444-4444-444444444444",
-        "ConnectionString": "Data Source=pbiazure://api.powerbi.com"}]}))
+    thin = with_entry(
+        "Connections",
+        json.dumps(
+            {
+                "Connections": [
+                    {
+                        "ConnectionType": "pbiServiceLive",
+                        "PbiModelDatabaseName": "44444444-4444-4444-4444-444444444444",
+                        "ConnectionString": "Data Source=pbiazure://api.powerbi.com",
+                    }
+                ]
+            }
+        ),
+    )
 
     async def scenario(user):
         await user.open("/")
@@ -846,7 +920,9 @@ def test_only_the_ticked_models_of_a_devops_repository_are_documented(sample, mo
         await _choose(user, "devops_org", "contoso")
         user.find(marker="devops_load").click()
         await _wait_for(lambda: _options(user, "devops_project"))
-        await _choose(user, "devops_project", "BI Team", until=lambda: _options(user, "devops_repo"))
+        await _choose(
+            user, "devops_project", "BI Team", until=lambda: _options(user, "devops_repo")
+        )
         await _choose(user, "devops_repo", "reports", until=lambda: _value(user, "devops_branch"))
         user.find(marker="devops_plan_list").click()
         await _wait_for(lambda: len(_any_element(user, "devops_plan_table").rows) == 3)
@@ -963,14 +1039,18 @@ def test_switching_the_account_reloads_both_panels_with_new_clients(sample, monk
         await _choose(user, "source", "fabric")
         user.find(marker="fabric_load").click()
         await _wait_for(lambda: _options(user, "fabric_workspace"))
-        await _choose(user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report"))
+        await _choose(
+            user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report")
+        )
         await _choose(user, "fabric_report", "r-Contoso")
         await _choose(user, "fabric_all_reports", True)
 
         await _choose(user, "fabric_account", ALICE_GUEST.key)
         assert accounts.active == ALICE_GUEST.key
         # What the old account loaded is gone, and loaded again with the new one
-        await _wait_for(lambda: _options(user, "fabric_workspace") == {"ws-Fabrikam": "Fabrikam workspace"})
+        await _wait_for(
+            lambda: _options(user, "fabric_workspace") == {"ws-Fabrikam": "Fabrikam workspace"}
+        )
         assert _value(user, "fabric_workspace") is None and not _options(user, "fabric_report")
         assert not _value(user, "fabric_all_reports")
         await user.should_see("Signed in as alice@contoso.com · Fabrikam")
@@ -1021,9 +1101,13 @@ def test_sign_in_and_load_without_an_account_signs_in_first(sample, monkeypatch)
         assert accounts.added == 1 and not made["fabric"]  # nothing is loaded without an account
         accounts.add_error = None
         user.find(marker="fabric_load").click()
-        await _wait_for(lambda: _options(user, "fabric_workspace") == {"ws-Fabrikam": "Fabrikam workspace"})
+        await _wait_for(
+            lambda: _options(user, "fabric_workspace") == {"ws-Fabrikam": "Fabrikam workspace"}
+        )
         assert accounts.added == 2 and accounts.active == BOB.key
-        assert accounts.ensured == 2  # through ensure_account: tabs asking at once share one sign-in
+        assert (
+            accounts.ensured == 2
+        )  # through ensure_account: tabs asking at once share one sign-in
         await user.should_see("Signed in as bob@fabrikam.com · Fabrikam")
 
     _simulate(scenario)
@@ -1146,7 +1230,9 @@ def test_any_entry_is_removed_with_its_own_icon_without_choosing_it(sample, monk
         await _choose(user, "source", "fabric")
         user.find(marker="fabric_load").click()
         await _wait_for(lambda: list(_options(user, "fabric_workspace")) == ["ws-Contoso"])
-        await _choose(user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report"))
+        await _choose(
+            user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report")
+        )
         # Another entry: removed without switching to it, and the lists stay
         _remove_entry(user, "fabric", BOB)
         await _wait_for(lambda: BOB.key not in _options(user, "fabric_account"))
@@ -1292,7 +1378,9 @@ def test_a_service_principal_ignores_the_account_list_and_starts_no_timers(sampl
         await _choose(user, "source", "fabric")
         user.find(marker="fabric_load").click()
         await _wait_for(lambda: list(_options(user, "fabric_workspace")) == ["ws-Contoso"])
-        await _choose(user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report"))
+        await _choose(
+            user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report")
+        )
         accounts.active = ALICE_GUEST.key  # another tab or `pbixtractor account use`
         # The service principal signs in, whatever the account list says: nothing polls it,
         # nothing reads it, nothing is reloaded
@@ -1327,16 +1415,16 @@ def test_the_account_list_is_read_again_only_when_it_changed(sample, monkeypatch
     _simulate(scenario)
 
 
-def test_an_unreadable_account_list_changes_nothing_and_actions_show_the_error(
-    sample, monkeypatch
-):
+def test_an_unreadable_account_list_changes_nothing_and_actions_show_the_error(sample, monkeypatch):
     accounts = FakeAccounts(monkeypatch, ALICE, ALICE_GUEST, BOB, active=ALICE.key)
     made = _account_clients(monkeypatch)
     monkeypatch.setattr(web_sources, "BUSY_POLL_SECONDS", 0.05)
     monkeypatch.setattr(web_sources, "ACCOUNT_POLL_SECONDS", 0.1)
     monkeypatch.setattr(web_sources, "ACCOUNT_POLL_MAX_SECONDS", 0.2)  # it backs off up to this
     logged: list[str] = []
-    monkeypatch.setattr(web_sources.logger, "error", lambda message, *a, **k: logged.append(message))
+    monkeypatch.setattr(
+        web_sources.logger, "error", lambda message, *a, **k: logged.append(message)
+    )
     damaged = "The account list accounts.json is damaged (not a JSON object) - delete it and sign in again"
 
     async def scenario(user):
@@ -1345,7 +1433,9 @@ def test_an_unreadable_account_list_changes_nothing_and_actions_show_the_error(
         await _choose(user, "source", "fabric")
         user.find(marker="fabric_load").click()
         await _wait_for(lambda: list(_options(user, "fabric_workspace")) == ["ws-Contoso"])
-        await _choose(user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report"))
+        await _choose(
+            user, "fabric_workspace", "ws-Contoso", until=lambda: _options(user, "fabric_report")
+        )
         accounts.unreadable = damaged
         accounts.active = ALICE_GUEST.key  # changed meanwhile, but it cannot be read
         reads = accounts.snapshots
@@ -1369,7 +1459,10 @@ def test_an_unreadable_account_list_changes_nothing_and_actions_show_the_error(
         await _wait_for(lambda: notes.messages.count(damaged) == 2)
         assert notes.types[damaged] == "negative"
         assert accounts.added == 0 and not accounts.removed and accounts.active == ALICE_GUEST.key
-        assert len(_options(user, "fabric_account")) == 3 and _value(user, "fabric_account") == ALICE.key
+        assert (
+            len(_options(user, "fabric_account")) == 3
+            and _value(user, "fabric_account") == ALICE.key
+        )
         assert len(logged) == 1
         # Readable again: the next poll follows it (the switch made meanwhile)
         accounts.unreadable = None
@@ -1462,7 +1555,9 @@ def test_an_unreadable_account_list_is_logged_once_for_all_tabs(sample, monkeypa
     monkeypatch.setattr(web_sources, "ACCOUNT_POLL_SECONDS", 0.1)
     monkeypatch.setattr(web_sources, "ACCOUNT_POLL_MAX_SECONDS", 0.2)
     logged: list[str] = []
-    monkeypatch.setattr(web_sources.logger, "error", lambda message, *a, **k: logged.append(message))
+    monkeypatch.setattr(
+        web_sources.logger, "error", lambda message, *a, **k: logged.append(message)
+    )
     locked = "Cannot read the account list accounts.json: locked"
 
     async def scenario(user):
@@ -1527,7 +1622,10 @@ def test_create_documentation_asks_the_account_state_for_a_pending_sign_in(sampl
 
 @pytest.mark.parametrize(
     "error",
-    [ApiError("Cannot read the account list accounts.json: locked"), PermissionError(13, "Permission denied")],
+    [
+        ApiError("Cannot read the account list accounts.json: locked"),
+        PermissionError(13, "Permission denied"),
+    ],
     ids=["unreadable", "not-writable"],
 )
 def test_a_failed_switch_puts_the_choice_back_on_the_active_account(sample, monkeypatch, error):
@@ -1550,7 +1648,9 @@ def test_a_failed_switch_puts_the_choice_back_on_the_active_account(sample, monk
         assert _any_element(user, "devops_account").value == ALICE.key
         await user.should_see("Signed in as alice@contoso.com · Contoso")
         assert accounts.active == ALICE.key
-        assert list(_options(user, "fabric_workspace")) == ["ws-Contoso"] and len(made["fabric"]) == 1
+        assert (
+            list(_options(user, "fabric_workspace")) == ["ws-Contoso"] and len(made["fabric"]) == 1
+        )
 
     _simulate(scenario)
 

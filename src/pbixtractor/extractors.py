@@ -202,7 +202,9 @@ def property_text(prop: Any) -> str:
 
 def visual_title(visual: VisualDefinition) -> str:
     """A visual's title text ("" when it has none; "fx: T[F]" when bound to a field)."""
-    return property_text(merge_object_properties(visual.container_objects.get("title")).get("text")).strip()
+    return property_text(
+        merge_object_properties(visual.container_objects.get("title")).get("text")
+    ).strip()
 
 
 @dataclass
@@ -359,9 +361,11 @@ class VisualExtractor(BaseExtractor):
                                 item_name=visual.name,
                                 table_name=table_name,
                                 val_name=val_name,
-                                disp_name=binding.display_name
-                                if binding.display_name != val_name
-                                else None,
+                                disp_name=(
+                                    binding.display_name
+                                    if binding.display_name != val_name
+                                    else None
+                                ),
                                 data_type=data_type,
                             )
                         )
@@ -378,7 +382,9 @@ class VisualExtractor(BaseExtractor):
 
             if "HierarchyLevel" in binding.expr:
                 data_type = "Hierarchy"
-                hierarchy_expr = binding.expr["HierarchyLevel"].get("Expression", {}).get("Hierarchy", {})
+                hierarchy_expr = (
+                    binding.expr["HierarchyLevel"].get("Expression", {}).get("Hierarchy", {})
+                )
                 hierarchy_name = hierarchy_expr.get("Hierarchy", "")
                 disp_name = f"{hierarchy_name}: {val_name}"
                 variation = hierarchy_expr.get("Expression", {}).get("PropertyVariationSource")
@@ -390,7 +396,9 @@ class VisualExtractor(BaseExtractor):
                     # The level name can differ from its column; the queryRef
                     # ("Table.Hierarchy.Column") holds the column used for unused-detection
                     prefix = f"{table_name}.{hierarchy_name}."
-                    if binding.query_ref.startswith(prefix) and len(binding.query_ref) > len(prefix):
+                    if binding.query_ref.startswith(prefix) and len(binding.query_ref) > len(
+                        prefix
+                    ):
                         val_name = binding.query_ref[len(prefix) :]
 
             items.append(

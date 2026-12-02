@@ -31,7 +31,10 @@ WS_OTHER = {"id": "aaaaaaaa-0000-0000-0000-000000000002", "displayName": "Other 
 WS_MODELS = {"id": "aaaaaaaa-0000-0000-0000-000000000003", "displayName": "Shared Models"}
 SALES = {"id": "bbbbbbbb-0000-0000-0000-000000000001", "displayName": "Sales Model"}  # in WS_MODELS
 FINANCE = {"id": "bbbbbbbb-0000-0000-0000-000000000002", "displayName": "Finance"}  # in WS_REPORTS
-LONELY = {"id": "bbbbbbbb-0000-0000-0000-000000000003", "displayName": "No Reports"}  # in WS_REPORTS
+LONELY = {
+    "id": "bbbbbbbb-0000-0000-0000-000000000003",
+    "displayName": "No Reports",
+}  # in WS_REPORTS
 HIDDEN = "bbbbbbbb-0000-0000-0000-000000000004"  # a model in a workspace you cannot open
 
 
@@ -101,9 +104,20 @@ def _live(path: Path, model_id: str) -> Path:
     """A live-connected .pbix: no model of its own, a Connections entry naming the published one."""
     write_sample_pbix(path)
     with zipfile.ZipFile(path, "a") as archive:
-        archive.writestr("Connections", json.dumps({"Connections": [{
-            "ConnectionType": "pbiServiceLive", "PbiModelDatabaseName": model_id,
-            "ConnectionString": "Data Source=pbiazure://api.powerbi.com"}]}))
+        archive.writestr(
+            "Connections",
+            json.dumps(
+                {
+                    "Connections": [
+                        {
+                            "ConnectionType": "pbiServiceLive",
+                            "PbiModelDatabaseName": model_id,
+                            "ConnectionString": "Data Source=pbiazure://api.powerbi.com",
+                        }
+                    ]
+                }
+            ),
+        )
     return path
 
 
@@ -112,7 +126,10 @@ def _live(path: Path, model_id: str) -> Path:
 
 def test_reports_on_different_models_become_one_job_each(files):
     jobs = plan_files([files / "A.pbix", files / "B.pbix"], [files / "A.bim", files / "B.bim"])
-    assert [(j.model, j.reports, j.skip_reason) for j in jobs] == [("A", ["A"], ""), ("B", ["B"], "")]
+    assert [(j.model, j.reports, j.skip_reason) for j in jobs] == [
+        ("A", ["A"], ""),
+        ("B", ["B"], ""),
+    ]
 
 
 def test_one_model_given_is_used_for_all_reports(files):
@@ -136,11 +153,16 @@ def test_reports_without_a_model_and_models_without_a_report_are_skipped(files):
 
 def test_live_connected_reports_are_grouped_by_their_published_model(tmp_path):
     reports = [_live(tmp_path / "One.pbix", SALES["id"]), _live(tmp_path / "Two.pbix", SALES["id"])]
-    (job,) = plan_files(reports, make_client=lambda: BatchFabric(tmp_path), output_root=tmp_path / "out")
+    (job,) = plan_files(
+        reports, make_client=lambda: BatchFabric(tmp_path), output_root=tmp_path / "out"
+    )
     assert job.reports == ["One", "Two"] and job.source == "Fabric (published model)"
     prepared = job.prepare(lambda text: None)
     assert prepared.model == prepared.name == "Sales Model"
-    assert prepared.model_path == tmp_path / "out" / "_fabric" / "Shared Models" / "Sales Model.SemanticModel"
+    assert (
+        prepared.model_path
+        == tmp_path / "out" / "_fabric" / "Shared Models" / "Sales Model.SemanticModel"
+    )
     assert prepared.service_model.model_id == SALES["id"]
     # Without a way to reach Fabric, it cannot run
     (offline,) = plan_files(reports[:1])
@@ -168,7 +190,9 @@ def test_a_workspace_plan_groups_reports_by_model(tmp_path):
 
 
 def test_all_workspaces_completes_a_model_with_its_reports_elsewhere(tmp_path):
-    jobs = plan_fabric(BatchFabric(tmp_path), ["Reports WS"], all_workspaces=True, output_root=tmp_path)
+    jobs = plan_fabric(
+        BatchFabric(tmp_path), ["Reports WS"], all_workspaces=True, output_root=tmp_path
+    )
     sales = next(j for j in jobs if j.model == "Sales Model")
     assert sales.reports == ["Sales Detail", "Sales Overview", "Sales Nordics"]
 
@@ -180,21 +204,34 @@ def test_an_unknown_workspace_is_an_error(tmp_path):
 
 def test_fetch_model_reports_downloads_the_model_once_and_lists_failed_reports(tmp_path):
     client = BatchFabric(tmp_path / "parts", failing={"r2"})
-    reports = [(WS_REPORTS, {"id": "r1", "displayName": "Sales Overview"}),
-               (WS_REPORTS, {"id": "r2", "displayName": "Sales Detail"})]
+    reports = [
+        (WS_REPORTS, {"id": "r1", "displayName": "Sales Overview"}),
+        (WS_REPORTS, {"id": "r2", "displayName": "Sales Detail"}),
+    ]
     fetched = fetch_model_reports(client, WS_MODELS, SALES, reports, tmp_path / "dl")
-    assert client.downloads == [("semanticModels", SALES["id"]), ("reports", "r1"), ("reports", "r2")]
+    assert client.downloads == [
+        ("semanticModels", SALES["id"]),
+        ("reports", "r1"),
+        ("reports", "r2"),
+    ]
     assert [f.name for f in fetched.report_folders] == ["Sales Overview.Report"]
     (skipped,) = fetched.skipped
     assert skipped.startswith("Sales Detail (Reports WS): HTTP 403: InsufficientPrivileges")
     # Bound to the downloaded model, and where it came from (statistics, catalog identity)
     pbir = json.loads((fetched.report_folder / "definition.pbir").read_text(encoding="utf-8"))
     assert pbir["datasetReference"] == {"byPath": {"path": "../Sales Model.SemanticModel"}}
-    source = json.loads((tmp_path / "dl" / "Sales Overview.fabric_source.json").read_text(encoding="utf-8"))
+    source = json.loads(
+        (tmp_path / "dl" / "Sales Overview.fabric_source.json").read_text(encoding="utf-8")
+    )
     assert source["semantic_model"]["id"] == SALES["id"]
     with pytest.raises(FabricError, match="None of the reports"):
-        fetch_model_reports(BatchFabric(tmp_path / "p2", failing={"r1", "r2"}), WS_MODELS, SALES,
-                            reports, tmp_path / "dl2")
+        fetch_model_reports(
+            BatchFabric(tmp_path / "p2", failing={"r1", "r2"}),
+            WS_MODELS,
+            SALES,
+            reports,
+            tmp_path / "dl2",
+        )
 
 
 # ---------------------------------------------------------------- running
@@ -239,10 +276,17 @@ def test_a_stopped_batch_skips_the_rest(files):
 
 def test_same_names_get_their_own_folders(files):
     def job(qualifier):
-        return BatchJob("Sales", ["Sales"], "Fabric", lambda say: Prepared([files / "A.pbix"], files / "A.bim"),
-                        qualifier=qualifier)
+        return BatchJob(
+            "Sales",
+            ["Sales"],
+            "Fabric",
+            lambda say: Prepared([files / "A.pbix"], files / "A.bim"),
+            qualifier=qualifier,
+        )
 
-    outcomes = run_batch([job("WS 1"), job("WS 2"), job("")], BatchSettings(files / "out", files / "cat", **SETTINGS))
+    outcomes = run_batch(
+        [job("WS 1"), job("WS 2"), job("")], BatchSettings(files / "out", files / "cat", **SETTINGS)
+    )
     assert [o.options.output_dir.name for o in outcomes] == ["Sales", "Sales (WS 2)", "Sales (2)"]
 
 
@@ -260,14 +304,21 @@ def test_a_credential_in_the_settings_reaches_each_run(files, monkeypatch):
 
     def job(name):
         published = ServiceModel("ws-1", f"model-{name}")
-        return BatchJob(name, [name], "Fabric", lambda say: Prepared(
-            [files / f"{name}.pbix"], files / f"{name}.bim", service_model=published))
+        return BatchJob(
+            name,
+            [name],
+            "Fabric",
+            lambda say: Prepared(
+                [files / f"{name}.pbix"], files / f"{name}.bim", service_model=published
+            ),
+        )
 
     used, credential = [], _Credential()
     monkeypatch.setattr(azure_auth, "get_credential", signed_in)
     monkeypatch.setattr(FabricClient, "execute_query", execute_query)
-    outcomes = run_batch([job("A"), job("B")], BatchSettings(files / "out", files / "catalog",
-                                                             credential=credential))
+    outcomes = run_batch(
+        [job("A"), job("B")], BatchSettings(files / "out", files / "catalog", credential=credential)
+    )
     assert [o.ok for o in outcomes] == [True, True], [o.message for o in outcomes]
     assert [o.options.credential for o in outcomes] == [credential, credential]
     # Row counts and distinct values of each model, all with the settings' credential
@@ -279,10 +330,13 @@ def test_a_fabric_workspace_is_documented_model_by_model(tmp_path):
     jobs = plan_fabric(client, ["Reports WS"], output_root=tmp_path / "out")
     outcomes = run_batch(jobs, BatchSettings(tmp_path / "out", tmp_path / "catalog", **SETTINGS))
     assert [(o.job.model, o.ok) for o in outcomes if o.status != "skipped"] == [
-        ("Finance", True), ("Sales Model", True)
+        ("Finance", True),
+        ("Sales Model", True),
     ]
     # Model mode for the two reports on Sales Model: named after the model, both reports in it
-    doc = json.loads((tmp_path / "out" / "Sales Model" / "Sales Model.json").read_text(encoding="utf-8"))
+    doc = json.loads(
+        (tmp_path / "out" / "Sales Model" / "Sales Model.json").read_text(encoding="utf-8")
+    )
     assert [r["name"] for r in doc["reports"]] == ["Sales Detail", "Sales Overview"]
     entries = {e["name"]: e for e in list_entries(tmp_path / "catalog")}
     assert set(entries) == {"Finance", "Sales Model"}
@@ -294,9 +348,21 @@ def test_a_fabric_workspace_is_documented_model_by_model(tmp_path):
 
 def test_cli_catalog_add_files(files, capsys):
     with pytest.raises(SystemExit) as exit_info:
-        main(["catalog", "add", str(files / "catalog"), str(files / "A.pbix"), str(files / "B.pbix"),
-              str(files / "A.bim"), str(files / "B.bim"), "-o", str(files / "out"),
-              "--no-tabular-editor", "--no-service-statistics"])
+        main(
+            [
+                "catalog",
+                "add",
+                str(files / "catalog"),
+                str(files / "A.pbix"),
+                str(files / "B.pbix"),
+                str(files / "A.bim"),
+                str(files / "B.bim"),
+                "-o",
+                str(files / "out"),
+                "--no-tabular-editor",
+                "--no-service-statistics",
+            ]
+        )
     assert exit_info.value.code == 0
     captured = capsys.readouterr()
     printed = captured.out
@@ -313,8 +379,18 @@ def test_cli_catalog_add_fabric_workspace(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "_fabric_client", lambda args: client)
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit) as exit_info:
-        main(["catalog", "add", "catalog", "--fabric-workspace", "Reports WS",
-              "--no-tabular-editor", "--no-service-statistics", "-q"])
+        main(
+            [
+                "catalog",
+                "add",
+                "catalog",
+                "--fabric-workspace",
+                "Reports WS",
+                "--no-tabular-editor",
+                "--no-service-statistics",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0
     printed = capsys.readouterr().out
     assert "2 of 2 models documented" in printed and "3 skipped" in printed
@@ -338,25 +414,50 @@ def _devops_repo(tmp_path: Path) -> dict[str, bytes]:
     files = _with_sibling_reports(_repo_files(tmp_path))
     model = {p: c for p, c in files.items() if p.startswith("/Reports/Sample.SemanticModel/")}
     for folder in ("/Other/Other.SemanticModel", "/Models/Lonely.SemanticModel"):
-        files.update({p.replace("/Reports/Sample.SemanticModel", folder): c for p, c in model.items()})
-    for folder in ("/Reports/Sample.SemanticModel", "/Other/Other.SemanticModel", "/Models/Lonely.SemanticModel"):
+        files.update(
+            {p.replace("/Reports/Sample.SemanticModel", folder): c for p, c in model.items()}
+        )
+    for folder in (
+        "/Reports/Sample.SemanticModel",
+        "/Other/Other.SemanticModel",
+        "/Models/Lonely.SemanticModel",
+    ):
         files[f"{folder}/definition.pbism"] = b'{"version": "4.0"}'
     report = {p: c for p, c in files.items() if p.startswith("/Reports/Sample.Report/")}
     for name, reference in (
-        ("Live", {"byConnection": {"connectionString": "Data Source=powerbi://api.powerbi.com/v1.0/myorg/"
-                                   f"Shared Models;semanticmodelid={SALES['id']}"}}),
+        (
+            "Live",
+            {
+                "byConnection": {
+                    "connectionString": "Data Source=powerbi://api.powerbi.com/v1.0/myorg/"
+                    f"Shared Models;semanticmodelid={SALES['id']}"
+                }
+            },
+        ),
         ("Broken", {"byPath": {"path": "../Missing.SemanticModel"}}),
     ):
-        files.update({p.replace("/Reports/Sample.Report", f"/{name}/{name}.Report"): c for p, c in report.items()})
-        files[f"/{name}/{name}.Report/definition.pbir"] = json.dumps({"datasetReference": reference}).encode()
+        files.update(
+            {
+                p.replace("/Reports/Sample.Report", f"/{name}/{name}.Report"): c
+                for p, c in report.items()
+            }
+        )
+        files[f"/{name}/{name}.Report/definition.pbir"] = json.dumps(
+            {"datasetReference": reference}
+        ).encode()
     return files
 
 
 def test_a_repository_plan_groups_reports_by_model_folder_or_published_model(tmp_path):
     from .test_devops import FakeDevOps
 
-    jobs = plan_devops(FakeDevOps(_devops_repo(tmp_path)), "BI Team", "reports",
-                       make_client=lambda: BatchFabric(tmp_path), output_root=tmp_path / "out")
+    jobs = plan_devops(
+        FakeDevOps(_devops_repo(tmp_path)),
+        "BI Team",
+        "reports",
+        make_client=lambda: BatchFabric(tmp_path),
+        output_root=tmp_path / "out",
+    )
     assert [(j.model, j.reports) for j in jobs if not j.skip_reason] == [
         ("Other", ["Other"]),
         ("Published model", ["Live"]),
@@ -372,18 +473,28 @@ def test_a_repository_plan_groups_reports_by_model_folder_or_published_model(tmp
 def test_a_repository_plan_can_be_limited_to_a_folder(tmp_path):
     from .test_devops import FakeDevOps
 
-    jobs = plan_devops(FakeDevOps(_devops_repo(tmp_path)), "BI Team", "reports", "main", folder="/Reports")
+    jobs = plan_devops(
+        FakeDevOps(_devops_repo(tmp_path)), "BI Team", "reports", "main", folder="/Reports"
+    )
     assert [(j.model, j.reports, j.skip_reason) for j in jobs] == [("Sample", ["Sample"], "")]
 
 
 def test_a_repository_is_documented_model_by_model(tmp_path):
     from .test_devops import FakeDevOps
 
-    jobs = plan_devops(FakeDevOps(_devops_repo(tmp_path)), "BI Team", "reports", "main",
-                       make_client=lambda: BatchFabric(tmp_path / "parts"), output_root=tmp_path / "out")
+    jobs = plan_devops(
+        FakeDevOps(_devops_repo(tmp_path)),
+        "BI Team",
+        "reports",
+        "main",
+        make_client=lambda: BatchFabric(tmp_path / "parts"),
+        output_root=tmp_path / "out",
+    )
     outcomes = run_batch(jobs, BatchSettings(tmp_path / "out", tmp_path / "catalog", **SETTINGS))
     assert [(o.job.model, o.ok) for o in outcomes if o.status != "skipped"] == [
-        ("Other", True), ("Sales Model", True), ("Sample", True)  # the published model's real name
+        ("Other", True),
+        ("Sales Model", True),
+        ("Sample", True),  # the published model's real name
     ]
     doc = json.loads((tmp_path / "out" / "Sample" / "Sample.json").read_text(encoding="utf-8"))
     assert [r["name"] for r in doc["reports"]] == ["Sample Detail", "Sample"]
@@ -395,10 +506,18 @@ def test_a_repository_is_documented_model_by_model(tmp_path):
 def test_select_picks_models_by_model_or_report_name(tmp_path):
     from .test_devops import FakeDevOps
 
-    jobs = plan_devops(FakeDevOps(_devops_repo(tmp_path)), "BI Team", "reports", "main",
-                       make_client=lambda: BatchFabric(tmp_path))
+    jobs = plan_devops(
+        FakeDevOps(_devops_repo(tmp_path)),
+        "BI Team",
+        "reports",
+        "main",
+        make_client=lambda: BatchFabric(tmp_path),
+    )
     assert [j.model for j in select(jobs, ["oth*"])] == ["Other"]
-    assert [j.model for j in select(jobs, ["Sample Detail", "live"])] == ["Published model", "Sample"]
+    assert [j.model for j in select(jobs, ["Sample Detail", "live"])] == [
+        "Published model",
+        "Sample",
+    ]
     assert select(jobs, ["Broken", "Lonely"]) == []  # those cannot run
 
 
@@ -419,7 +538,19 @@ def test_cli_catalog_add_devops_list_and_only(tmp_path, monkeypatch, capsys):
     assert "3 models found" in printed and "Sample [Azure DevOps · reports @ main]" in printed
     assert not (tmp_path / "catalog").exists()  # nothing documented
     with pytest.raises(SystemExit) as exit_info:
-        main(["catalog", "add", "catalog", "--devops", url, "--only", "Oth*",
-              "--no-tabular-editor", "--no-service-statistics", "-q"])
+        main(
+            [
+                "catalog",
+                "add",
+                "catalog",
+                "--devops",
+                url,
+                "--only",
+                "Oth*",
+                "--no-tabular-editor",
+                "--no-service-statistics",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0
     assert [e["name"] for e in list_entries(tmp_path / "catalog")] == ["Other"]

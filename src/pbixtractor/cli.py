@@ -135,9 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=".bim file, TMDL folder (or its model.tmdl), or <name>.SemanticModel folder "
         "(default: <name>.bim next to the report, or the PBIP project's semantic model)",
     )
-    extract.add_argument(
-        "-o", "--output", type=Path, help="output folder (default: output/<name>)"
-    )
+    extract.add_argument("-o", "--output", type=Path, help="output folder (default: output/<name>)")
     extract.add_argument("--name", help="base name of the output files (default: report name)")
     # Old options, still accepted so old scripts keep working: they only print a note
     extract.add_argument("--no-tabular-editor", action="store_true", help=argparse.SUPPRESS)
@@ -182,11 +180,17 @@ def build_parser() -> argparse.ArgumentParser:
     devops_fetch = devops_commands.add_parser("fetch", help="download a report and its model")
     devops_fetch.add_argument("url", help="URL of the .Report folder or .pbip file")
     devops_fetch.add_argument(
-        "--ref", "--version", dest="repo_version", metavar="REF",
+        "--ref",
+        "--version",
+        dest="repo_version",
+        metavar="REF",
         help="branch, tag:<name> or commit:<id>",
     )
     devops_fetch.add_argument(
-        "-o", "--output", type=Path, help="local root (default: output/_devops/<project>/<repo>/<version>)"
+        "-o",
+        "--output",
+        type=Path,
+        help="local root (default: output/_devops/<project>/<repo>/<version>)",
     )
     for sub in (fabric_list, fabric_fetch, devops_list, devops_fetch):
         sub.add_argument("--tenant", help=TENANT_HELP)
@@ -259,8 +263,11 @@ def build_parser() -> argparse.ArgumentParser:
         "-o", "--output", type=Path, help="root of the models' output folders (default: output)"
     )
     catalog_add.add_argument("--no-tabular-editor", action="store_true", help=argparse.SUPPRESS)
-    catalog_add.add_argument("--no-service-statistics", action="store_true",
-                             help="do not read row counts / distinct values from the Power BI service")
+    catalog_add.add_argument(
+        "--no-service-statistics",
+        action="store_true",
+        help="do not read row counts / distinct values from the Power BI service",
+    )
     catalog_add.add_argument("--bpa-rules", type=Path, metavar="FILE", help=BPA_RULES_HELP)
     catalog_add.add_argument("--no-log-file", action="store_true", help="do not write logs/*.txt")
     catalog_add.add_argument("--tenant", help=TENANT_HELP)
@@ -284,10 +291,16 @@ def build_parser() -> argparse.ArgumentParser:
         "home tenant)",
     )
     for name, text, which in (
-        ("use", "make an entry the active one",
-         "number from 'account list', or (part of) a user / tenant name"),
-        ("remove", "remove an entry (a user's last entry also deletes its tokens)",
-         "number from 'account list', or the exact user / tenant name / tenant id"),
+        (
+            "use",
+            "make an entry the active one",
+            "number from 'account list', or (part of) a user / tenant name",
+        ),
+        (
+            "remove",
+            "remove an entry (a user's last entry also deletes its tokens)",
+            "number from 'account list', or the exact user / tenant name / tenant id",
+        ),
     ):
         account_sub = account_commands.add_parser(name, help=text)
         account_sub.add_argument("account", metavar="N|NAME", help=which)
@@ -365,14 +378,18 @@ def _devops_client(args: argparse.Namespace, org: str):
     return DevOpsClient(org, get_credential(getattr(args, "tenant", None)))
 
 
-def _connected_models(args: argparse.Namespace, root: Path, fetched: list) -> Callable[[dict], Path]:
+def _connected_models(
+    args: argparse.Namespace, root: Path, fetched: list
+) -> Callable[[dict], Path]:
     """A devops.fetch_report connected_model hook: gets a published model via Fabric (sign-in)
     into <root>/<workspace>/, and keeps the FetchedModel in `fetched` (for statistics)."""
     from .fabric import fetch_connected_model, model_reference
 
     def get(pbir: dict) -> Path:
         model_id, workspace = model_reference(pbir)
-        model = fetch_connected_model(_fabric_client(args), model_id, workspace, root, _progress(args))
+        model = fetch_connected_model(
+            _fabric_client(args), model_id, workspace, root, _progress(args)
+        )
         fetched.append(model)
         return model.model_path
 
@@ -384,7 +401,10 @@ def _progress(args: argparse.Namespace):
 
 
 def _devops_fetch(
-    args: argparse.Namespace, url: str, destination: Optional[Path], connected: Optional[list] = None
+    args: argparse.Namespace,
+    url: str,
+    destination: Optional[Path],
+    connected: Optional[list] = None,
 ):
     """Download the report at a DevOps URL (raises ApiError/ValueError). A report bound to a
     published model gets that model from Fabric; `connected` receives its FetchedModel."""
@@ -405,7 +425,9 @@ def _devops_fetch(
         progress=_progress(args),
         all_reports=getattr(args, "all_reports", False),
         connected_model=_connected_models(
-            args, (destination or Path("output")) / "_fabric", connected if connected is not None else []
+            args,
+            (destination or Path("output")) / "_fabric",
+            connected if connected is not None else [],
         ),
     )
 
@@ -429,7 +451,9 @@ def run_devops(args: argparse.Namespace) -> int:
                 print(f"{repo['name']}  (default branch: {repo['defaultBranch'] or '-'})")
         elif args.history:
             for commit in client.commits(args.project, args.repo, args.history):
-                print(f"{commit['short']}  {commit['date']}  {commit['author']}: {commit['comment']}")
+                print(
+                    f"{commit['short']}  {commit['date']}  {commit['author']}: {commit['comment']}"
+                )
         else:
             print("Branches: " + ", ".join(client.branches(args.project, args.repo)))
             print("Reports on the default branch:")
@@ -487,11 +511,14 @@ def run_catalog_add(args: argparse.Namespace) -> int:
             reports = [f for f in args.files if f.suffix.lower() != ".bim"]
             missing = [str(f) for f in args.files if not f.exists()]
             if missing or not reports:
-                print(f"Not found: {', '.join(missing)}" if missing else "No report files given.",
-                      file=sys.stderr)
+                print(
+                    f"Not found: {', '.join(missing)}" if missing else "No report files given.",
+                    file=sys.stderr,
+                )
                 return 2
-            jobs = plan_files(reports, models, make_client=lambda: _fabric_client(args),
-                              output_root=output_root)
+            jobs = plan_files(
+                reports, models, make_client=lambda: _fabric_client(args), output_root=output_root
+            )
     except (ApiError, ValueError, OSError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
@@ -503,11 +530,15 @@ def run_catalog_add(args: argparse.Namespace) -> int:
             print(f"No model or report matches {', '.join(args.only)}.", file=sys.stderr)
     if not args.quiet or args.list:
         runnable = sum(1 for job in jobs if not job.skip_reason)
-        print(f"{runnable} model{'s' if runnable != 1 else ''} {'found' if args.list else 'to document'}:")
+        print(
+            f"{runnable} model{'s' if runnable != 1 else ''} {'found' if args.list else 'to document'}:"
+        )
         for job in jobs:
             reports = ", ".join(job.reports) or "-"
-            print(f"  {job.model} [{job.source}] - reports: {reports}"
-                  + (f" - skipped: {job.skip_reason}" if job.skip_reason else ""))
+            print(
+                f"  {job.model} [{job.source}] - reports: {reports}"
+                + (f" - skipped: {job.skip_reason}" if job.skip_reason else "")
+            )
     if args.list:
         return 0
     if args.only and not any(not job.skip_reason for job in jobs):
@@ -533,7 +564,9 @@ def run_catalog_add(args: argparse.Namespace) -> int:
     )
     print(f"\n{summary(outcomes)}. Catalog: {Path(args.folder) / 'catalog.html'}")
     for outcome in outcomes:
-        detail = str(outcome.options.output_dir) if outcome.ok and outcome.options else outcome.message
+        detail = (
+            str(outcome.options.output_dir) if outcome.ok and outcome.options else outcome.message
+        )
         print(f"  {outcome.status:8} {outcome.job.model}: {detail}")
     return 1 if any(o.status == "error" for o in outcomes) else 0
 
@@ -580,12 +613,16 @@ def _print_accounts() -> None:
             mark = "*" if active is not None and account.key == active.key else " "
             print(f"{mark} {number}. {account.label}")
         if not token_cache_encrypted():
-            print(f"Tokens stored unencrypted, readable only by your user: {AUTH_DIR / TOKEN_CACHE_FILE}")
+            print(
+                f"Tokens stored unencrypted, readable only by your user: {AUTH_DIR / TOKEN_CACHE_FILE}"
+            )
     else:
         print("No accounts - run `pbixtractor account add`")
     if service_principal_configured():
-        print("A service principal from the environment (AZURE_CLIENT_ID) is used instead of "
-              "these accounts.")
+        print(
+            "A service principal from the environment (AZURE_CLIENT_ID) is used instead of "
+            "these accounts."
+        )
 
 
 def _add_account(tenant: Optional[str]) -> None:
@@ -618,8 +655,10 @@ def run_account(args: argparse.Namespace) -> int:
 
     try:
         if args.account_command == "add":
-            print(f"Opening Microsoft's sign-in page in your browser (waiting up to "
-                  f"{azure_auth.LOGIN_TIMEOUT} s)...")
+            print(
+                f"Opening Microsoft's sign-in page in your browser (waiting up to "
+                f"{azure_auth.LOGIN_TIMEOUT} s)..."
+            )
             _add_account(args.tenant)
         elif args.account_command == "use":
             account = azure_auth.use_account(azure_auth.find_account(args.account).key)
@@ -678,8 +717,10 @@ def run_extract(args: argparse.Namespace) -> int:
             args.name = model_name(fetched.model_path)
     else:
         if args.all_reports:
-            print("--all-reports works with --fabric / --devops; for local files use --also.",
-                  file=sys.stderr)
+            print(
+                "--all-reports works with --fabric / --devops; for local files use --also.",
+                file=sys.stderr,
+            )
             return 2
         extra_reports, not_included = list(args.also or []), []
         if extra_reports and not args.name:
@@ -691,12 +732,20 @@ def run_extract(args: argparse.Namespace) -> int:
     if reference is not None:
         # A live-connected .pbix: its model is published in the service - get it from there
         if not args.quiet:
-            print(f"{Path(args.report).name} uses a published semantic model: getting it from Fabric")
+            print(
+                f"{Path(args.report).name} uses a published semantic model: getting it from Fabric"
+            )
         root = (args.output / "source" if args.output else Path("output")) / "_fabric"
         try:
-            connected.append(fetch_connected_model(
-                _fabric_client(args), reference.model_id, reference.workspace, root, _progress(args)
-            ))
+            connected.append(
+                fetch_connected_model(
+                    _fabric_client(args),
+                    reference.model_id,
+                    reference.workspace,
+                    root,
+                    _progress(args),
+                )
+            )
         except (ApiError, ValueError, OSError) as error:
             print(f"ERROR: {error}", file=sys.stderr)
             return 1
@@ -776,9 +825,7 @@ def warning_messages(logs: str) -> list[str]:
         else:
             records[-1].append(line)
     return [
-        "\n".join(lines)
-        for lines in records
-        if lines[0].split(":", 1)[0] not in ("DEBUG", "INFO")
+        "\n".join(lines) for lines in records if lines[0].split(":", 1)[0] not in ("DEBUG", "INFO")
     ]
 
 

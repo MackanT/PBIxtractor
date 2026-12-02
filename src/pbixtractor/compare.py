@@ -31,7 +31,11 @@ def _dax(text: str) -> str:
 
 
 # How values are compared (they are shown as they are); exact when not listed
-_NORMALIZE: dict[str, Callable[[str], str]] = {"DAX": _dax, "Expression": _dax, "Sources": str.lower}
+_NORMALIZE: dict[str, Callable[[str], str]] = {
+    "DAX": _dax,
+    "Expression": _dax,
+    "Sources": str.lower,
+}
 
 
 def _members(entries: list[dict]) -> Iterator[tuple[str, str, str, dict]]:
@@ -66,7 +70,10 @@ def _members(entries: list[dict]) -> Iterator[tuple[str, str, str, dict]]:
                     **base,
                     "id": f"{table['name']}[{measure['name']}]",
                     "where": f"{entry['name']} · {table['name']}",
-                    "values": {"DAX": measure.get("expression") or "", "Format": measure.get("format") or ""},
+                    "values": {
+                        "DAX": measure.get("expression") or "",
+                        "Format": measure.get("format") or "",
+                    },
                 }
         for report in entry["reports"]:
             report_name = report["name"] or entry["name"]
@@ -91,8 +98,10 @@ def _signature(member: dict) -> tuple:
 def differences(member: dict, other: dict) -> list[str]:
     """The values in which two members of a group differ (as compared: DAX formatting ignored)."""
     return [
-        name for name, value in member["values"].items()
-        if _NORMALIZE.get(name, str)(value) != _NORMALIZE.get(name, str)(other["values"].get(name, ""))
+        name
+        for name, value in member["values"].items()
+        if _NORMALIZE.get(name, str)(value)
+        != _NORMALIZE.get(name, str)(other["values"].get(name, ""))
     ]
 
 
@@ -108,14 +117,20 @@ def compare_entries(entries: list[dict]) -> dict[str, list[dict]]:
     """
     found: dict[str, dict[str, dict]] = {kind: {} for kind in KINDS}
     for kind, key, name, member in _members(entries):
-        found[kind].setdefault(key, {"kind": kind, "name": name, "members": []})["members"].append(member)
+        found[kind].setdefault(key, {"kind": kind, "name": name, "members": []})["members"].append(
+            member
+        )
 
     result: dict[str, list[dict]] = {}
     for kind in KINDS:
         groups = []
         for group in found[kind].values():
             members = group["members"]
-            spread = {(m["entry"], m.get("report")) for m in members} if kind == "visual" else {m["entry"] for m in members}
+            spread = (
+                {(m["entry"], m.get("report")) for m in members}
+                if kind == "visual"
+                else {m["entry"] for m in members}
+            )
             if len(spread) < 2:
                 continue
             # Versions: the same definition = the same version, the most common first
@@ -126,7 +141,9 @@ def compare_entries(entries: list[dict]) -> dict[str, list[dict]]:
                     per_report.setdefault((member["entry"], member["report"]), set()).add(signature)
                 if any(len(found_in) > 1 for found_in in per_report.values()):
                     continue  # a generic title within one report: not one visual
-            ranked = sorted(set(signatures), key=lambda s: (-signatures.count(s), signatures.index(s)))
+            ranked = sorted(
+                set(signatures), key=lambda s: (-signatures.count(s), signatures.index(s))
+            )
             for member, signature in zip(members, signatures):
                 member["version"] = ranked.index(signature) + 1
             names = list(members[0]["values"])

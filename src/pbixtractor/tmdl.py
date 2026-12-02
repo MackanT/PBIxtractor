@@ -295,7 +295,10 @@ def _table(node: TmdlNode) -> dict:
                     "name": h.name,
                     **h.properties,
                     "levels": [
-                        {"name": lv.name, "column": unquote_name(str(lv.properties.get("column", "")))}
+                        {
+                            "name": lv.name,
+                            "column": unquote_name(str(lv.properties.get("column", ""))),
+                        }
                         for lv in h.all("level")
                     ],
                 },

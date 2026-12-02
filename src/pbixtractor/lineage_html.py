@@ -294,10 +294,17 @@ def build_multi_viewer_data(models: list[tuple[dict, dict]]) -> dict:
     # One layering for all: measures stay at 3 + their own depth, the deepest model decides
     # where visuals / pages / reports go
     deepest = max(
-        (n["layer"] - 3 for _, data in models for n in data["nodes"] if n["type"] == "measure"), default=0
+        (n["layer"] - 3 for _, data in models for n in data["nodes"] if n["type"] == "measure"),
+        default=0,
     )
-    layer_of = {"source": 0, "table": 1, "column": 2, "visual": 4 + deepest, "page": 5 + deepest,
-                "report": 6 + deepest}
+    layer_of = {
+        "source": 0,
+        "table": 1,
+        "column": 2,
+        "visual": 4 + deepest,
+        "page": 5 + deepest,
+        "report": 6 + deepest,
+    }
     nodes: list[dict] = []
     edges: list[list[str]] = []
     model_edges: list[list[str]] = []
@@ -315,8 +322,13 @@ def build_multi_viewer_data(models: list[tuple[dict, dict]]) -> dict:
                 norm = _source_key(node["label"])
                 merged = shared.setdefault(
                     norm,
-                    {**node, "id": f"source|{norm}", "layer": 0, "details": dict(node["details"]),
-                     "models": []},
+                    {
+                        **node,
+                        "id": f"source|{norm}",
+                        "layer": 0,
+                        "details": dict(node["details"]),
+                        "models": [],
+                    },
                 )
                 if name not in merged["models"]:
                     merged["models"].append(name)
@@ -330,28 +342,40 @@ def build_multi_viewer_data(models: list[tuple[dict, dict]]) -> dict:
             nodes.append(copy)
             if node["type"] == "report":
                 reports.append(copy)
-        edges += [[local[a], local[b], kind] for a, b, kind in data["edges"] if a in local and b in local]
+        edges += [
+            [local[a], local[b], kind] for a, b, kind in data["edges"] if a in local and b in local
+        ]
         stats = data.get("stats", {})
-        nodes.append({
-            "id": model_id,
-            "type": "model",
-            "label": name,
-            # where it comes from, short: "Fabric · <workspace>"; a file's path is in its details
-            "group": "File" if entry["source"].get("kind") == "file" else entry["source"].get("label", ""),
-            "mi": index,
-            "layer": 1,
-            "link": entry.get("links", {}).get("lineage"),
-            "details": {k: v for k, v in {
-                "Source": entry["source"].get("label"),
-                "Reports": ", ".join(r["label"] for r in reports) or None,
-                "Tables": stats.get("table"),
-                "Measures": stats.get("measure"),
-                "Visuals": stats.get("visual"),
-                "Documented": entry.get("documented"),
-                "Row-level security": ", ".join(entry.get("rls") or []) or None,
-                "Not included": "\n".join(entry.get("not_included") or []) or None,
-            }.items() if v not in (None, "", 0)},
-        })
+        nodes.append(
+            {
+                "id": model_id,
+                "type": "model",
+                "label": name,
+                # where it comes from, short: "Fabric · <workspace>"; a file's path is in its details
+                "group": (
+                    "File"
+                    if entry["source"].get("kind") == "file"
+                    else entry["source"].get("label", "")
+                ),
+                "mi": index,
+                "layer": 1,
+                "link": entry.get("links", {}).get("lineage"),
+                "details": {
+                    k: v
+                    for k, v in {
+                        "Source": entry["source"].get("label"),
+                        "Reports": ", ".join(r["label"] for r in reports) or None,
+                        "Tables": stats.get("table"),
+                        "Measures": stats.get("measure"),
+                        "Visuals": stats.get("visual"),
+                        "Documented": entry.get("documented"),
+                        "Row-level security": ", ".join(entry.get("rls") or []) or None,
+                        "Not included": "\n".join(entry.get("not_included") or []) or None,
+                    }.items()
+                    if v not in (None, "", 0)
+                },
+            }
+        )
         model_edges += [[s, model_id, "loads_from"] for s in sorted(sources)]
         model_edges += [[model_id, r["id"], "contains"] for r in reports]
         if entry.get("rls"):
@@ -385,15 +409,18 @@ def build_multi_viewer_data(models: list[tuple[dict, dict]]) -> dict:
             for member, _ in members:
                 first.setdefault(member["version"], member)
             versions = sorted(first)
-            same.append({
-                "kind": kind,
-                "nodes": [i for _, i in members],
-                "versions": [member["version"] for member, _ in members],
-                "apart": [
-                    [a, b, differences(first[a], first[b])]
-                    for x, a in enumerate(versions) for b in versions[x + 1:]
-                ],
-            })
+            same.append(
+                {
+                    "kind": kind,
+                    "nodes": [i for _, i in members],
+                    "versions": [member["version"] for member, _ in members],
+                    "apart": [
+                        [a, b, differences(first[a], first[b])]
+                        for x, a in enumerate(versions)
+                        for b in versions[x + 1 :]
+                    ],
+                }
+            )
 
     types = TYPE_ORDER + ["model"]
     return {

@@ -47,7 +47,12 @@ def no_real_sign_in(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(azure_auth, "_encrypted_persistence", no_keyring)
     monkeypatch.setattr(azure_auth, "_browser_login_allowed", True)
     monkeypatch.setattr(msal.PublicClientApplication, "acquire_token_interactive", refuse)
-    for name in ("AZURE_DEVOPS_PAT", "AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_CLIENT_SECRET",
-                 "AZURE_CLIENT_CERTIFICATE_PATH"):
+    for name in (
+        "AZURE_DEVOPS_PAT",
+        "AZURE_CLIENT_ID",
+        "AZURE_TENANT_ID",
+        "AZURE_CLIENT_SECRET",
+        "AZURE_CLIENT_CERTIFICATE_PATH",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(socket, "create_connection", _local_only_connection)

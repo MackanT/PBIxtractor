@@ -85,10 +85,15 @@ def test_a_crash_in_the_dax_analysis_falls_back_to_text_matching(sample, monkeyp
         raise ValueError("bug")
 
     monkeypatch.setattr("pbixtractor.pipeline.model_dependencies", broken)
-    result = run_extraction(ExtractionOptions(
-        report_path=sample / "Sample.pbix", model_path=sample / "Sample.bim",
-        output_dir=sample / "out", tabular_editor_analysis=False, write_log_file=False,
-    ))
+    result = run_extraction(
+        ExtractionOptions(
+            report_path=sample / "Sample.pbix",
+            model_path=sample / "Sample.bim",
+            output_dir=sample / "out",
+            tabular_editor_analysis=False,
+            write_log_file=False,
+        )
+    )
     assert result.status == "warnings", result.message
     assert "DAX dependency analysis failed" in result.logs
     assert result.report_json["dependencies_exact"] is False
@@ -102,12 +107,24 @@ def _detail_report(folder):
         "position": {"x": 0, "y": 0, "z": 0},
         "visual": {
             "visualType": "card",
-            "query": {"queryState": {"Values": {"projections": [{
-                "field": {"Measure": {"Expression": {"SourceRef": {"Entity": "Sales"}},
-                                      "Property": "Dynamic"}},
-                "queryRef": "Sales.Dynamic",
-                "nativeQueryRef": "Dynamic",
-            }]}}},
+            "query": {
+                "queryState": {
+                    "Values": {
+                        "projections": [
+                            {
+                                "field": {
+                                    "Measure": {
+                                        "Expression": {"SourceRef": {"Entity": "Sales"}},
+                                        "Property": "Dynamic",
+                                    }
+                                },
+                                "queryRef": "Sales.Dynamic",
+                                "nativeQueryRef": "Dynamic",
+                            }
+                        ]
+                    }
+                }
+            },
         },
     }
     target = folder / "Detail.Report/definition/pages/ReportSectionA/visuals/card9/visual.json"
@@ -118,17 +135,26 @@ def _detail_report(folder):
 
 def test_model_mode_documents_reports_together(sample):
     detail = _detail_report(sample / "detail")
-    alone = run_extraction(ExtractionOptions(
-        report_path=sample / "Sample.pbix", model_path=sample / "Sample.bim",
-        output_dir=sample / "alone", tabular_editor_analysis=False,
-    ))
+    alone = run_extraction(
+        ExtractionOptions(
+            report_path=sample / "Sample.pbix",
+            model_path=sample / "Sample.bim",
+            output_dir=sample / "alone",
+            tabular_editor_analysis=False,
+        )
+    )
     assert "Sales[Dynamic]" in alone.report_json["unused"]["measures"]
 
-    result = run_extraction(ExtractionOptions(
-        report_path=sample / "Sample.pbix", model_path=sample / "Sample.bim",
-        output_dir=sample / "model", name="Sample model", tabular_editor_analysis=False,
-        extra_reports=[detail],
-    ))
+    result = run_extraction(
+        ExtractionOptions(
+            report_path=sample / "Sample.pbix",
+            model_path=sample / "Sample.bim",
+            output_dir=sample / "model",
+            name="Sample model",
+            tabular_editor_analysis=False,
+            extra_reports=[detail],
+        )
+    )
     assert result.ok, result.message
     doc = result.report_json
     assert doc["report"]["name"] == "Sample model"
@@ -151,7 +177,10 @@ def test_model_mode_documents_reports_together(sample):
         ("Detail", ["Detail › Sales", "Detail › Detail"]),
     ]
     by_key = {p["name"]: p for p in doc["report"]["pages"]}
-    assert (by_key["Detail › Sales"]["report"], by_key["Detail › Sales"]["title"]) == ("Detail", "Sales")
+    assert (by_key["Detail › Sales"]["report"], by_key["Detail › Sales"]["title"]) == (
+        "Detail",
+        "Sales",
+    )
     assert panels["Detail › Panel Open"]["report"] == "Detail"
     # Both reports have the same report-level filter: each keeps its own (it used to merge)
     all_pages = [f["report"] for f in doc["report"]["filters"] if f["level"] == "All Pages"]
@@ -171,11 +200,16 @@ def test_model_mode_keeps_copied_reports_apart(sample):
     assert "'Bookmark1'" in text
     button.write_text(text.replace("'Bookmark1'", "'BookmarkGone'"), encoding="utf-8")
 
-    result = run_extraction(ExtractionOptions(
-        report_path=sample / "Sample.pbix", model_path=sample / "Sample.bim",
-        output_dir=sample / "model", name="Sample model", tabular_editor_analysis=False,
-        extra_reports=[detail],
-    ))
+    result = run_extraction(
+        ExtractionOptions(
+            report_path=sample / "Sample.pbix",
+            model_path=sample / "Sample.bim",
+            output_dir=sample / "model",
+            name="Sample model",
+            tabular_editor_analysis=False,
+            extra_reports=[detail],
+        )
+    )
     assert result.ok, result.message
     pages = {p["name"]: p for p in result.report_json["report"]["pages"]}
     broken = {
@@ -187,11 +221,15 @@ def test_model_mode_keeps_copied_reports_apart(sample):
 
 
 def test_not_included_reports_make_the_run_warn(sample):
-    result = run_extraction(ExtractionOptions(
-        report_path=sample / "Sample.pbix", model_path=sample / "Sample.bim",
-        output_dir=sample / "out", tabular_editor_analysis=False,
-        not_included=["Other report (WS): HTTP 403"],
-    ))
+    result = run_extraction(
+        ExtractionOptions(
+            report_path=sample / "Sample.pbix",
+            model_path=sample / "Sample.bim",
+            output_dir=sample / "out",
+            tabular_editor_analysis=False,
+            not_included=["Other report (WS): HTTP 403"],
+        )
+    )
     assert result.status == "warnings"
     assert "Not included in this documentation" in result.logs
     assert result.report_json["not_included"] == ["Other report (WS): HTTP 403"]
@@ -201,8 +239,18 @@ def test_cli_also_documents_local_reports_together(sample, capsys):
     detail = _detail_report(sample / "detail")
     output = sample / "doc"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", str(sample / "Sample.pbix"), "--also", str(detail), "-o", str(output),
-              "--no-tabular-editor", "-q"])
+        main(
+            [
+                "extract",
+                str(sample / "Sample.pbix"),
+                "--also",
+                str(detail),
+                "-o",
+                str(output),
+                "--no-tabular-editor",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0, capsys.readouterr().err
     assert (output / "Sample.xlsx").is_file()  # named after the model (Sample.bim)
 
@@ -249,7 +297,9 @@ def test_workbook_open_in_excel_is_not_overwritten(sample):
     kernel32 = ctypes.windll.kernel32
     kernel32.CreateFileW.restype = ctypes.c_void_p
     generic_read, share_read, open_existing = 0x80000000, 0x1, 3
-    handle = kernel32.CreateFileW(str(workbook), generic_read, share_read, None, open_existing, 0, None)
+    handle = kernel32.CreateFileW(
+        str(workbook), generic_read, share_read, None, open_existing, 0, None
+    )
     assert handle not in (None, ctypes.c_void_p(-1).value)
     try:
         assert is_excel_open_with_file(str(workbook))
@@ -262,7 +312,9 @@ def test_workbook_open_in_excel_is_not_overwritten(sample):
 def test_cli_extract(sample, capsys):
     output = sample / "cli_out"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", str(sample / "Sample.pbix"), "-o", str(output), "--no-tabular-editor", "-q"])
+        main(
+            ["extract", str(sample / "Sample.pbix"), "-o", str(output), "--no-tabular-editor", "-q"]
+        )
     assert exit_info.value.code == 0
     assert (output / "Sample.xlsx").is_file()
     assert (output / "Sample_lineage.html").is_file()
@@ -284,8 +336,17 @@ def test_cli_extract_with_custom_rules(sample, capsys):
     )
     output = sample / "cli_rules"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", str(sample / "Sample.pbix"), "-o", str(output), "--bpa-rules",
-              str(rules), "-q"])
+        main(
+            [
+                "extract",
+                str(sample / "Sample.pbix"),
+                "-o",
+                str(output),
+                "--bpa-rules",
+                str(rules),
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0
     quality = json.loads((output / "Sample.json").read_text(encoding="utf-8"))["quality"]
     assert {"Columns called Amount"} == {
@@ -416,8 +477,12 @@ def _service_run(sample, monkeypatch, credential):
 
     from .test_fabric import SERVICE_ROWS
 
-    (sample / "Sample.fabric_source.json").write_text(json.dumps({"semantic_model": {
-        "workspace_id": "ws-1", "id": "model-1", "name": "Sample Model"}}), encoding="utf-8")
+    (sample / "Sample.fabric_source.json").write_text(
+        json.dumps(
+            {"semantic_model": {"workspace_id": "ws-1", "id": "model-1", "name": "Sample Model"}}
+        ),
+        encoding="utf-8",
+    )
     made, used, signed_in = [], [], []
     real_init = FabricClient.__init__
 
