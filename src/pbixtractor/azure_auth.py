@@ -52,6 +52,7 @@ LOGIN_TIMEOUT = 180  # seconds the browser sign-in may take
 CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"  # azure-identity's developer sign-on id
 AUTHORITY_HOST = "https://login.microsoftonline.com"
 TENANTS_URL = "https://management.azure.com/tenants?api-version=2022-12-01"
+SIGN_IN_MODULES = ("msal", "msal_extensions")  # missing → ApiError naming UI_EXTRA_INSTALL
 
 logger = logging.getLogger("pbixtractor")
 
@@ -464,12 +465,17 @@ def _sign_in_module(name: str):
         The module
 
     Raises:
-        ApiError: It is not installed (the message names the extra to install)
+        ApiError: It is not installed (a ModuleNotFoundError of msal or msal_extensions; the
+            message names the extra to install)
+        ImportError: Any other import error, e.g. "cannot import name X from 'msal'" (installed
+            but broken: its own traceback)
     """
     try:
         return importlib.import_module(name)
-    except ImportError:
-        raise ApiError(f"The browser sign-in needs {name}: {UI_EXTRA_INSTALL}") from None
+    except ModuleNotFoundError as error:
+        if error.name not in SIGN_IN_MODULES:
+            raise
+        raise ApiError(f"The browser sign-in needs {error.name}: {UI_EXTRA_INSTALL}") from None
 
 
 def _encrypted_persistence(path: Path):

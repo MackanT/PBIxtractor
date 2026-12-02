@@ -127,9 +127,11 @@ src/pbixtractor/
                     else keeps its traceback on purpose (a bug).
                     Without the `[ui]` extra: no command / `web` (and `account` where msal is
                     missing) print UI_EXTRA_MESSAGE on stderr + exit 2 (ui_extra_missing():
-                    only an ImportError of UI_EXTRA_MODULES; any other import error keeps its
-                    traceback). UI_EXTRA_MESSAGE = "This needs the web UI and browser sign-in
-                    parts: <UI_EXTRA_INSTALL>" (the git URL at v<__version__>).
+                    only a `ModuleNotFoundError` of UI_EXTRA_MODULES (its name exactly); any
+                    other import error, e.g. "cannot import name X from 'nicegui'" (installed
+                    but broken), keeps its traceback). UI_EXTRA_MESSAGE = "This needs the web
+                    UI and browser sign-in parts: <UI_EXTRA_INSTALL>" (the git URL at
+                    v<__version__>).
                     Old options, hidden (help=argparse.SUPPRESS), still accepted: extract
                     --no-tabular-editor / --tabular-editor-tsv, catalog add --no-tabular-editor;
                     each prints "Note: <pipeline.TABULAR_EDITOR_NOTE>." on stderr, changes
@@ -498,9 +500,11 @@ src/pbixtractor/
                     parse_model() sets Partition.queries.
   azure_auth.py     Shared sign-in + REST. msal / msal_extensions (azure-identity brings them;
                     `[ui]` lists them) are imported only inside functions (_sign_in_module:
-                    missing → ApiError "The browser sign-in needs <name>: <UI_EXTRA_INSTALL>",
-                    the git URL at v<__version__>, imported from the package), so ApiError,
-                    RestClient, the scopes and AUTH_DIR work without them.
+                    a `ModuleNotFoundError` of SIGN_IN_MODULES (msal / msal_extensions) →
+                    ApiError "The browser sign-in needs <name>: <UI_EXTRA_INSTALL>", the git
+                    URL at v<__version__>, imported from the package; any other import error
+                    propagates with its traceback), so ApiError, RestClient, the scopes and
+                    AUTH_DIR work without them.
                     Accounts (no Azure CLI): MSAL PublicClientApplication
                     (client id 04b07795-..., one app per tenant authority, one shared token
                     cache) - add_account(tenant, timeout, on_warning) = browser sign-in for

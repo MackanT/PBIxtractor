@@ -37,7 +37,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# The web UI, the browser sign-in and the accounts: pip install "pbixtractor[ui]"
+# The web UI. msal and msal-extensions (the browser sign-in, the accounts) are listed here too,
+# though azure-identity brings them anyway
 ui = [
     "nicegui>=3.0",
     "fastapi",  # imported directly (comes with nicegui)

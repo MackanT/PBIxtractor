@@ -7,9 +7,10 @@
     pbixtractor account list             # the sign-in accounts for Fabric / Azure DevOps
 
 The web UI needs the [ui] extra; the accounts need msal, which azure-identity brings to the
-library install too. Where a part is missing they print UI_EXTRA_MESSAGE and exit 2: it names
-UI_EXTRA_INSTALL, the extra from the git repository at this version (pbixtractor is not on
-PyPI). Everything else works with the library install.
+library install too. Where a part is not installed they print UI_EXTRA_MESSAGE and exit 2: it
+names UI_EXTRA_INSTALL, the extra from the git repository at this version (pbixtractor is not on
+PyPI). A part that is installed but broken keeps its traceback. Everything else works with the
+library install.
 """
 
 import argparse
@@ -789,17 +790,19 @@ def ui_extra_missing(*modules: str) -> bool:
         modules: Module names, e.g. "msal" or "pbixtractor.web_ui"
 
     Returns:
-        False when they import; True when a module of the extra is not installed - then
-        UI_EXTRA_MESSAGE has been printed on stderr
+        False when they import; True when a module of the extra is not installed (a
+        ModuleNotFoundError of one of UI_EXTRA_MODULES) - then UI_EXTRA_MESSAGE has been printed
+        on stderr
 
     Raises:
-        ImportError: Any other import error (a bug, not a missing extra)
+        ImportError: Any other import error, e.g. "cannot import name X from 'nicegui'" (an
+            installed but broken extra, or a bug: not a missing extra)
     """
     try:
         for module in modules:
             importlib.import_module(module)
-    except ImportError as error:
-        if (error.name or "").partition(".")[0] not in UI_EXTRA_MODULES:
+    except ModuleNotFoundError as error:
+        if error.name not in UI_EXTRA_MODULES:
             raise
         print(UI_EXTRA_MESSAGE, file=sys.stderr)
         return True
