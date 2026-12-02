@@ -202,7 +202,10 @@ def test_default_partition_mode_comes_from_the_model():
     assert dq_model.partition_mode(Partition(name="p", table="t", mode="default")) == "directQuery"
     assert dq_model.partition_mode(Partition(name="p", table="t", mode="")) == "directQuery"
     assert dq_model.partition_mode(Partition(name="p", table="t", mode="import")) == "import"
-    assert parse_model({"name": "m", "model": {}}).partition_mode(Partition(name="p", table="t")) == "import"
+    assert (
+        parse_model({"name": "m", "model": {}}).partition_mode(Partition(name="p", table="t"))
+        == "import"
+    )
 
 
 def test_structurally_used_columns(model):
@@ -357,7 +360,7 @@ def test_documentation_tsv_escapes_line_breaks_and_tabs(tmp_path):
         "columns": [{"name": "C", "dataType": "string"}],
         "measures": [{"name": "M", "expression": "SUM (\r\n\tT[C]\n)", "description": "a\tb"}],
         "partitions": [
-            {"name": "P", "source": {"type": "calculated", "expression": "ROW (\r\n\t\"x\", 1\n)"}}
+            {"name": "P", "source": {"type": "calculated", "expression": 'ROW (\r\n\t"x", 1\n)'}}
         ],
         "hierarchies": [
             {"name": "H1", "levels": [{"name": "L1", "ordinal": 0, "column": "C"}]},
@@ -418,7 +421,7 @@ def test_documentation_tsv_formats_measures_and_calculated_columns_only(tmp_path
         "name": "CT",
         "columns": [{"name": "x", "type": "calculatedTableColumn", "sourceColumn": "[x]"}],
         "partitions": [
-            {"name": "CT", "source": {"type": "calculated", "expression": "row(\"x\",sum(T[C]))"}}
+            {"name": "CT", "source": {"type": "calculated", "expression": 'row("x",sum(T[C]))'}}
         ],
     }
     model = parse_model({"model": {"tables": [table, calculated]}})

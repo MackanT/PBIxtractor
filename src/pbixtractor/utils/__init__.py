@@ -4,7 +4,9 @@ import os
 import re
 
 # Windows cannot create files or folders with these names (with any extension)
-_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL"} | {f"{d}{i}" for d in ("COM", "LPT") for i in range(1, 10)}
+_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL"} | {
+    f"{d}{i}" for d in ("COM", "LPT") for i in range(1, 10)
+}
 
 
 def safe_name(name: str) -> str:

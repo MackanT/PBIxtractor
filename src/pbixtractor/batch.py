@@ -132,7 +132,11 @@ def _published_job(
 
     def prepare(say: Say) -> Prepared:
         fetched = fabric.fetch_connected_model(
-            make_client(), reference.model_id, reference.workspace, Path(output_root) / "_fabric", say
+            make_client(),
+            reference.model_id,
+            reference.workspace,
+            Path(output_root) / "_fabric",
+            say,
         )
         return Prepared(
             list(reports),
@@ -195,12 +199,16 @@ def plan_files(
         else:
             name = report_name(report)
             skipped.append(
-                BatchJob(name, [name], "Files", skip_reason=f"No model found - add {name}.bim with it")
+                BatchJob(
+                    name, [name], "Files", skip_reason=f"No model found - add {name}.bim with it"
+                )
             )
     for model in models:
         if _key(model) not in local:
             skipped.append(
-                BatchJob(model_name(model), [], "Files", skip_reason="No report on this model was given")
+                BatchJob(
+                    model_name(model), [], "Files", skip_reason="No report on this model was given"
+                )
             )
     jobs = [_local_job(group, model) for model, group in local.values()]
     jobs += [
@@ -215,11 +223,15 @@ def plan_files(
 # ============================================================================
 
 
-def _fabric_prepare(client, model_ws: dict, model: dict, reports: list[tuple[dict, dict]], destination: Path):
+def _fabric_prepare(
+    client, model_ws: dict, model: dict, reports: list[tuple[dict, dict]], destination: Path
+):
     def prepare(say: Say) -> Prepared:
         fetched = fabric.fetch_model_reports(client, model_ws, model, reports, destination, say)
         # Statistics: the pipeline reads the service model from <report>.fabric_source.json
-        return Prepared(fetched.report_folders, fetched.model_path, not_included=list(fetched.skipped))
+        return Prepared(
+            fetched.report_folders, fetched.model_path, not_included=list(fetched.skipped)
+        )
 
     return prepare
 
@@ -260,7 +272,11 @@ def plan_fabric(
         if ws not in chosen:
             chosen.append(ws)
     chosen_ids = {w["id"].lower() for w in chosen}
-    search = chosen + [w for w in accessible if w["id"].lower() not in chosen_ids] if all_workspaces else chosen
+    search = (
+        chosen + [w for w in accessible if w["id"].lower() not in chosen_ids]
+        if all_workspaces
+        else chosen
+    )
 
     listed_models: dict[str, dict[str, dict]] = {}
 
@@ -268,9 +284,13 @@ def plan_fabric(
         key = workspace_id.lower()
         if key not in listed_models:
             try:
-                listed_models[key] = {m["id"].lower(): m for m in client.semantic_models(workspace_id)}
+                listed_models[key] = {
+                    m["id"].lower(): m for m in client.semantic_models(workspace_id)
+                }
             except ApiError as error:  # a workspace you see but cannot list items in
-                logger.debug(f"Could not list the semantic models of workspace {workspace_id}: {error}")
+                logger.debug(
+                    f"Could not list the semantic models of workspace {workspace_id}: {error}"
+                )
                 listed_models[key] = {}
         return listed_models[key]
 
@@ -283,8 +303,12 @@ def plan_fabric(
             reports = client.powerbi_reports(ws["id"])
         except ApiError as error:
             skipped.append(
-                BatchJob(f"Workspace {ws['displayName']}", [], f"Fabric · {ws['displayName']}",
-                         skip_reason=f"Its reports could not be listed: {error}")
+                BatchJob(
+                    f"Workspace {ws['displayName']}",
+                    [],
+                    f"Fabric · {ws['displayName']}",
+                    skip_reason=f"Its reports could not be listed: {error}",
+                )
             )
             continue
         for report in sorted(reports, key=lambda r: (r.get("name") or "").lower()):
@@ -292,10 +316,16 @@ def plan_fabric(
             if report.get("reportType") == "PaginatedReport" or not report.get("datasetId"):
                 if ws["id"].lower() in chosen_ids:
                     skipped.append(
-                        BatchJob(rep["displayName"], [rep["displayName"]], f"Fabric · {ws['displayName']}",
-                                 skip_reason="Paginated report - not supported"
-                                 if report.get("reportType") == "PaginatedReport"
-                                 else "No semantic model")
+                        BatchJob(
+                            rep["displayName"],
+                            [rep["displayName"]],
+                            f"Fabric · {ws['displayName']}",
+                            skip_reason=(
+                                "Paginated report - not supported"
+                                if report.get("reportType") == "PaginatedReport"
+                                else "No semantic model"
+                            ),
+                        )
                     )
                 continue
             model_id = report["datasetId"].lower()
@@ -304,16 +334,22 @@ def plan_fabric(
                 model_workspace.setdefault(model_id, report["datasetWorkspaceId"])
 
     # The models to document: used by a report in a chosen workspace, or living in one
-    wanted = [m for m, group in on_model.items() if any(w["id"].lower() in chosen_ids for w, _ in group)]
+    wanted = [
+        m for m, group in on_model.items() if any(w["id"].lower() in chosen_ids for w, _ in group)
+    ]
     for ws in chosen:
         say(f"Listing the semantic models in {ws['displayName']}")
         for model_id, model in models_in(ws["id"]).items():
             model_workspace.setdefault(model_id, ws["id"])
             if model_id not in on_model:
                 skipped.append(
-                    BatchJob(model["displayName"], [], f"Fabric · {ws['displayName']}",
-                             skip_reason="No report on this model"
-                             + ("" if all_workspaces else " in the chosen workspaces"))
+                    BatchJob(
+                        model["displayName"],
+                        [],
+                        f"Fabric · {ws['displayName']}",
+                        skip_reason="No report on this model"
+                        + ("" if all_workspaces else " in the chosen workspaces"),
+                    )
                 )
             elif model_id not in wanted:
                 wanted.append(model_id)
@@ -333,12 +369,19 @@ def plan_fabric(
             names = [f"{rep['displayName']} ({ws['displayName']})" for ws, rep in group]
         if model is None:
             skipped.append(
-                BatchJob(f"Model {model_id}", names, "Fabric",
-                         skip_reason="Its semantic model is in a workspace you cannot open")
+                BatchJob(
+                    f"Model {model_id}",
+                    names,
+                    "Fabric",
+                    skip_reason="Its semantic model is in a workspace you cannot open",
+                )
             )
             continue
         destination = (
-            Path(output_root) / "_fabric" / safe_name(model_ws["displayName"]) / safe_name(model["displayName"])
+            Path(output_root)
+            / "_fabric"
+            / safe_name(model_ws["displayName"])
+            / safe_name(model["displayName"])
         )
         jobs.append(
             BatchJob(
@@ -381,12 +424,22 @@ def _devops_prepare(
         def connected_model(pbir: dict) -> Path:
             model_id, workspace = fabric.model_reference(pbir)
             connected.append(
-                fabric.fetch_connected_model(make_client(), model_id, workspace, Path(output_root) / "_fabric", say)
+                fabric.fetch_connected_model(
+                    make_client(), model_id, workspace, Path(output_root) / "_fabric", say
+                )
             )
             return connected[-1].model_path
 
         fetched = devops.fetch_model_reports(
-            client, project, repo, model, reports, destination, version, version_type, say,
+            client,
+            project,
+            repo,
+            model,
+            reports,
+            destination,
+            version,
+            version_type,
+            say,
             connected_model if make_client else None,
         )
         published = connected[-1] if connected else None
@@ -396,7 +449,9 @@ def _devops_prepare(
             model=published.model if published else "",
             name=published.model if published and len(fetched.report_folders) > 1 else "",
             service_model=(
-                ServiceModel(published.workspace_id, published.model_id, published.model) if published else None
+                ServiceModel(published.workspace_id, published.model_id, published.model)
+                if published
+                else None
             ),
             not_included=list(fetched.skipped),
         )
@@ -444,26 +499,35 @@ def plan_devops(
         return not scope or path.strip("/").lower().startswith(scope + "/")
 
     reports = sorted(
-        {p.rsplit("/", 1)[0] for p in files if p.lower().endswith(".report/definition.pbir") and in_scope(p)},
+        {
+            p.rsplit("/", 1)[0]
+            for p in files
+            if p.lower().endswith(".report/definition.pbir") and in_scope(p)
+        },
         key=str.lower,
     )
     model_folders = {
         p.rsplit("/", 1)[0].lower(): p.rsplit("/", 1)[0]
         for p in files
-        if p.lower().endswith((".semanticmodel/definition.pbism", ".dataset/definition.pbidataset")) and in_scope(p)
+        if p.lower().endswith((".semanticmodel/definition.pbism", ".dataset/definition.pbidataset"))
+        and in_scope(p)
     }
     source = f"Azure DevOps · {repo} @ {version}"
     where = f" in {folder}" if scope else " in the repository"
     skipped: list[BatchJob] = []
 
     def skip(report: str, reason: str) -> None:
-        skipped.append(BatchJob(_report_label(report), [_report_label(report)], source, skip_reason=reason))
+        skipped.append(
+            BatchJob(_report_label(report), [_report_label(report)], source, skip_reason=reason)
+        )
 
     groups: dict[str, list[str]] = {}  # model folder path or "service:<id>" -> report folders
     for report in reports:
         say(f"Reading {report}")
         try:
-            pbir = client.read_file(project, repo, f"{report}/definition.pbir", version, version_type)
+            pbir = client.read_file(
+                project, repo, f"{report}/definition.pbir", version, version_type
+            )
             model_path, service_id = devops.model_of_report(pbir, report)
         except (ApiError, ValueError) as error:
             skip(report, f"Its definition.pbir could not be read: {error}")
@@ -481,17 +545,33 @@ def plan_devops(
     for key, model_folder in sorted(model_folders.items()):
         if key not in used:
             skipped.append(
-                BatchJob(model_name(model_folder), [], source, skip_reason=f"No report on this model{where}")
+                BatchJob(
+                    model_name(model_folder),
+                    [],
+                    source,
+                    skip_reason=f"No report on this model{where}",
+                )
             )
 
-    destination = Path(output_root) / devops.default_destination(project, repo, version).relative_to("output")
+    destination = Path(output_root) / devops.default_destination(
+        project, repo, version
+    ).relative_to("output")
     jobs: list[BatchJob] = []
     for model, group in groups.items():
         names = [_report_label(r) for r in group]
         if len(set(n.lower() for n in names)) < len(names):  # same name in several folders
             names = [r.lstrip("/") for r in group]
         prepare = _devops_prepare(
-            client, project, repo, model, group, destination, version, version_type, make_client, output_root
+            client,
+            project,
+            repo,
+            model,
+            group,
+            destination,
+            version,
+            version_type,
+            make_client,
+            output_root,
         )
         if model.startswith("service:"):
             jobs.append(
@@ -500,15 +580,23 @@ def plan_devops(
                     names,
                     f"{source} (published model)",
                     prepare if make_client else None,
-                    skip_reason="" if make_client else "Its model is published in the Power BI service",
+                    skip_reason=(
+                        "" if make_client else "Its model is published in the Power BI service"
+                    ),
                     name=names[0] if len(group) == 1 else "",
                     downloads=True,
                 )
             )
         else:
             parent = model.rstrip("/").rsplit("/", 1)[0].rsplit("/", 1)[-1]
-            jobs.append(BatchJob(model_name(model), names, source, prepare, qualifier=parent, downloads=True))
-    runnable = sorted((j for j in jobs if not j.skip_reason), key=lambda j: (j.model.lower(), j.qualifier.lower()))
+            jobs.append(
+                BatchJob(
+                    model_name(model), names, source, prepare, qualifier=parent, downloads=True
+                )
+            )
+    runnable = sorted(
+        (j for j in jobs if not j.skip_reason), key=lambda j: (j.model.lower(), j.qualifier.lower())
+    )
     return runnable + [j for j in jobs if j.skip_reason] + skipped
 
 
@@ -525,7 +613,9 @@ def select(jobs: list[BatchJob], patterns: list[str]) -> list[BatchJob]:
     return [
         job
         for job in jobs
-        if job.prepare and not job.skip_reason and (matches(job.model) or any(matches(r) for r in job.reports))
+        if job.prepare
+        and not job.skip_reason
+        and (matches(job.model) or any(matches(r) for r in job.reports))
     ]
 
 
@@ -583,9 +673,13 @@ def _run_job(
     result = run_extraction(
         options,
         progress=lambda step, fraction: progress(step, 0.05 + 0.95 * fraction),
-        on_log=(lambda level, message: on_log(level, f"{job.model}: {message}")) if on_log else None,
+        on_log=(
+            (lambda level, message: on_log(level, f"{job.model}: {message}")) if on_log else None
+        ),
     )
-    return JobOutcome(job, result.status, result.message, options, result.files, result.logs, result.seconds)
+    return JobOutcome(
+        job, result.status, result.message, options, result.files, result.logs, result.seconds
+    )
 
 
 def run_batch(
@@ -628,7 +722,9 @@ def run_batch(
                 job,
                 settings,
                 used,
-                lambda text, fraction, i=index, p=prefix: progress(f"{p}: {text}", (i + fraction) / total),
+                lambda text, fraction, i=index, p=prefix: progress(
+                    f"{p}: {text}", (i + fraction) / total
+                ),
                 on_log,
             )
         outcomes.append(outcome)
@@ -648,7 +744,9 @@ def summary(outcomes: list[JobOutcome]) -> str:
     """ "3 of 4 models documented (1 with warnings), 1 failed, 2 skipped"."""
     documented = [o for o in outcomes if o.ok]
     runnable = [o for o in outcomes if o.status != "skipped" or o.message.startswith("Stopped")]
-    text = f"{len(documented)} of {len(runnable)} model{'s' if len(runnable) != 1 else ''} documented"
+    text = (
+        f"{len(documented)} of {len(runnable)} model{'s' if len(runnable) != 1 else ''} documented"
+    )
     warned = sum(1 for o in documented if o.status == "warnings")
     if warned:
         text += f" ({warned} with warnings)"

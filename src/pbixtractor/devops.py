@@ -62,7 +62,11 @@ def check_devops_host(base_url: str) -> None:
     """
     parts = urllib.parse.urlsplit(base_url)
     host = (parts.hostname or "").lower()
-    extra = {h.strip().lower() for h in os.environ.get("PBIXTRACTOR_DEVOPS_HOSTS", "").split(",") if h.strip()}
+    extra = {
+        h.strip().lower()
+        for h in os.environ.get("PBIXTRACTOR_DEVOPS_HOSTS", "").split(",")
+        if h.strip()
+    }
     if parts.scheme == "https" and (
         host == "dev.azure.com" or host.endswith(".visualstudio.com") or host in extra
     ):
@@ -98,7 +102,7 @@ def safe_repo_path(path: str) -> str:
     """
     parts = path.strip("/").split("/")
     if not path.strip("/") or any(
-        part in ("", ".", "..") or any(c in part for c in '\\:\x00') for part in parts
+        part in ("", ".", "..") or any(c in part for c in "\\:\x00") for part in parts
     ):
         raise ApiError(f"Unsafe path in the repository, refusing to use it: {path!r}")
     return "/" + "/".join(parts)
@@ -131,7 +135,9 @@ def report_folder_path(path: str) -> str:
     for index, part in enumerate(parts):
         if part.lower().endswith(".report"):
             return "/".join(parts[: index + 1])
-    raise ValueError(f"Not a PBIP report path (expected a .pbip file or <name>.Report folder): {path}")
+    raise ValueError(
+        f"Not a PBIP report path (expected a .pbip file or <name>.Report folder): {path}"
+    )
 
 
 def parse_devops_url(url: str, report: bool = True) -> DevOpsLocation:
@@ -154,7 +160,11 @@ def parse_devops_url(url: str, report: bool = True) -> DevOpsLocation:
         raise ValueError(f"Not an Azure DevOps repository URL (no /_git/): {url}")
     git = segments.index("_git")
     on_dev_azure = parts.netloc.lower() == "dev.azure.com"
-    org = f"https://dev.azure.com/{segments[0]}" if on_dev_azure else f"{parts.scheme}://{parts.netloc}"
+    org = (
+        f"https://dev.azure.com/{segments[0]}"
+        if on_dev_azure
+        else f"{parts.scheme}://{parts.netloc}"
+    )
     repo = segments[git + 1] if len(segments) > git + 1 else ""
     # Short form without a project (…/org/_git/Repo): the repository has the project's name
     project = segments[git - 1] if git > (1 if on_dev_azure else 0) else repo
@@ -223,7 +233,10 @@ class DevOpsClient(RestClient):
     def _version(version: str, version_type: str) -> dict:
         if not version:
             return {}
-        return {"versionDescriptor__version": version, "versionDescriptor__versionType": version_type}
+        return {
+            "versionDescriptor__version": version,
+            "versionDescriptor__versionType": version_type,
+        }
 
     def projects(self) -> list[str]:
         names, token = [], None
@@ -253,12 +266,16 @@ class DevOpsClient(RestClient):
         raise ApiError(f"No repository '{repo}' in project '{project}'.")
 
     def branches(self, project: str, repo: str) -> list[str]:
-        _, _, body = self.request("GET", self._url(f"{self._repo(project, repo)}/refs", filter="heads/"))
+        _, _, body = self.request(
+            "GET", self._url(f"{self._repo(project, repo)}/refs", filter="heads/")
+        )
         return sorted(
             (r["name"].removeprefix("refs/heads/") for r in body.get("value", [])), key=str.lower
         )
 
-    def files(self, project: str, repo: str, version: str = "", version_type: str = "branch") -> list[str]:
+    def files(
+        self, project: str, repo: str, version: str = "", version_type: str = "branch"
+    ) -> list[str]:
         """Every file path in the repository at a version."""
         _, _, body = self.request(
             "GET",
@@ -284,7 +301,9 @@ class DevOpsClient(RestClient):
             key=str.lower,
         )
 
-    def commits(self, project: str, repo: str, path: str, branch: str = "", top: int = 30) -> list[dict]:
+    def commits(
+        self, project: str, repo: str, path: str, branch: str = "", top: int = 30
+    ) -> list[dict]:
         """
         Recent commits that changed a path: [{"id", "short", "comment", "author", "date"}].
         """
@@ -369,7 +388,9 @@ def extract_folder(archive: bytes, repo_path: str, destination: Path) -> Path:
     with zip_file:
         entries = [entry for entry in zip_file.infolist() if not entry.is_dir()]
         if sum(entry.file_size for entry in entries) > MAX_ARCHIVE_BYTES:
-            raise ApiError(f"The download of {repo_path} is larger than {MAX_ARCHIVE_BYTES:,} bytes unpacked")
+            raise ApiError(
+                f"The download of {repo_path} is larger than {MAX_ARCHIVE_BYTES:,} bytes unpacked"
+            )
         if target.exists():
             shutil.rmtree(target)  # an earlier download: files deleted in git must not linger
         for entry in entries:
@@ -474,14 +495,21 @@ def fetch_report(
     def same_model(other_pbir: bytes, other: str) -> bool:
         """Another report on this report's model: the same folder, or the same published model."""
         if service_model:
-            return (model_reference(json.loads(other_pbir.decode("utf-8-sig")))[0] or "").lower() == (
-                service_model.lower()
-            )
+            return (
+                model_reference(json.loads(other_pbir.decode("utf-8-sig")))[0] or ""
+            ).lower() == (service_model.lower())
         return (_model_reference(other_pbir, other) or "").lower() == model_path.lower()
 
     def write_source(folder: Path, path: str) -> None:
         _write_source(
-            folder, client, project, repo, path, model_path or f"service:{service_model}", version, version_type
+            folder,
+            client,
+            project,
+            repo,
+            path,
+            model_path or f"service:{service_model}",
+            version,
+            version_type,
         )
 
     write_source(report_folder, report_path)
@@ -496,12 +524,16 @@ def fetch_report(
         if other.lower() == report_path.lower():
             continue
         try:
-            other_pbir = client.read_file(project, repo, f"{other}/definition.pbir", version, version_type)
+            other_pbir = client.read_file(
+                project, repo, f"{other}/definition.pbir", version, version_type
+            )
             if not same_model(other_pbir, other):
                 continue
             say(f"Downloading {other}")
             folder = extract_folder(
-                client.download_folder(project, repo, other, version, version_type), other, destination
+                client.download_folder(project, repo, other, version, version_type),
+                other,
+                destination,
             )
         except (ApiError, ValueError) as error:
             fetched.skipped.append(f"{other}: {error}")
@@ -591,8 +623,14 @@ def fetch_model_reports(
         say(f"Downloading {path}")
         try:
             downloaded.append(
-                (path, extract_folder(client.download_folder(project, repo, path, version, version_type),
-                                      path, destination))
+                (
+                    path,
+                    extract_folder(
+                        client.download_folder(project, repo, path, version, version_type),
+                        path,
+                        destination,
+                    ),
+                )
             )
         except (ApiError, ValueError) as error:
             skipped.append(f"{path}: {error}")
@@ -624,4 +662,10 @@ def fetch_model_reports(
 
 def default_destination(project: str, repo: str, version: str) -> Path:
     """output/_devops/<project>/<repo>/<version> (CWD-relative)."""
-    return Path("output") / "_devops" / safe_name(project) / safe_name(repo) / safe_name(version or "default")
+    return (
+        Path("output")
+        / "_devops"
+        / safe_name(project)
+        / safe_name(repo)
+        / safe_name(version or "default")
+    )

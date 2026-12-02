@@ -204,6 +204,7 @@ def _find(rules: list[bpa_custom.CustomRule], rule_id: str) -> Optional[int]:
 
 def add_rule(new: bpa_custom.CustomRule) -> Change:
     """Add a rule; refused if its id exists (meanwhile) in the file."""
+
     def change(current: bpa_custom.RuleFile) -> Optional[str]:
         if _find(current.rules, new.id) is not None:
             return f"A custom rule with the id {new.id} exists already in {rules_path()}"
@@ -215,6 +216,7 @@ def add_rule(new: bpa_custom.CustomRule) -> Change:
 
 def replace_rule(rule_id: str, new: bpa_custom.CustomRule) -> Change:
     """Replace the rule with this id (added again if it was deleted meanwhile)."""
+
     def change(current: bpa_custom.RuleFile) -> Optional[str]:
         position = _find(current.rules, rule_id)
         clash = _find(current.rules, new.id)
@@ -231,6 +233,7 @@ def replace_rule(rule_id: str, new: bpa_custom.CustomRule) -> Change:
 
 def delete_rule_id(rule_id: str) -> Change:
     """Delete the rule with this id (nothing to do if it is gone already)."""
+
     def change(current: bpa_custom.RuleFile) -> Optional[str]:
         position = _find(current.rules, rule_id)
         if position is None:
@@ -243,6 +246,7 @@ def delete_rule_id(rule_id: str) -> Change:
 
 def switch_builtin(rule_id: str, on: bool) -> Change:
     """Remove (on) or add (off) one built-in id under `disabled:`."""
+
     def change(current: bpa_custom.RuleFile) -> Optional[str]:
         if (rule_id not in current.disabled) == on:
             return ""
@@ -299,9 +303,9 @@ def build_rules_page() -> None:
             for error in errors:
                 ui.label(error).classes("text-sm text-negative")
             with ui.row().classes("w-full justify-end"):
-                ui.button("Cancel", on_click=lambda: dialog.submit(False)).props(
-                    "flat"
-                ).mark("confirm_cancel")
+                ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("flat").mark(
+                    "confirm_cancel"
+                )
                 ui.button("Save anyway", on_click=lambda: dialog.submit(True)).props(
                     "color=negative"
                 ).mark("confirm_overwrite")
@@ -342,8 +346,11 @@ def build_rules_page() -> None:
         def banner() -> None:
             if not state["errors"]:
                 return
-            with ui.card().classes("w-full edge-neg tint-warning").props("flat").mark(
-                "rules_file_errors"
+            with (
+                ui.card()
+                .classes("w-full edge-neg tint-warning")
+                .props("flat")
+                .mark("rules_file_errors")
             ):
                 with ui.row().classes("items-center gap-3 w-full no-wrap"):
                     card_header(
@@ -374,27 +381,25 @@ def build_rules_page() -> None:
             @ui.refreshable
             def custom_list() -> None:
                 if not state["rules"]:
-                    empty_state("rule", "No custom rules yet", "Add one with \"Add rule\".")
+                    empty_state("rule", "No custom rules yet", 'Add one with "Add rule".')
                     return
                 for rule in state["rules"]:
-                    with ui.row().classes("items-center gap-3 w-full no-wrap").mark(
-                        f"custom_{rule.id}"
+                    with (
+                        ui.row()
+                        .classes("items-center gap-3 w-full no-wrap")
+                        .mark(f"custom_{rule.id}")
                     ):
                         with ui.column().classes("gap-0 flex-1 min-w-0"):
                             ui.label(rule.name).classes("font-semibold")
                             ui.label(
                                 f"{rule.id} · {rule.scope} · {rule.severity} · {rule.category}"
                             ).classes("text-sm text-grey-7")
-                        ui.button(
-                            icon="edit", on_click=lambda i=rule.id: open_form(i)
-                        ).props('flat round dense aria-label="Edit"').tooltip("Edit").mark(
-                            f"edit_{rule.id}"
-                        )
-                        ui.button(
-                            icon="delete", on_click=lambda i=rule.id: delete_rule(i)
-                        ).props('flat round dense color=negative aria-label="Delete"').tooltip(
-                            "Delete"
-                        ).mark(f"delete_{rule.id}")
+                        ui.button(icon="edit", on_click=lambda i=rule.id: open_form(i)).props(
+                            'flat round dense aria-label="Edit"'
+                        ).tooltip("Edit").mark(f"edit_{rule.id}")
+                        ui.button(icon="delete", on_click=lambda i=rule.id: delete_rule(i)).props(
+                            'flat round dense color=negative aria-label="Delete"'
+                        ).tooltip("Delete").mark(f"delete_{rule.id}")
 
             custom_list()
 
@@ -436,12 +441,16 @@ def build_rules_page() -> None:
             rows: list[tuple[str, ui.element]] = []
             for rule in builtins:
                 text = f"{rule.name} {rule.category} {rule.id} {rule.severity}".lower()
-                with ui.row().classes("items-center gap-3 w-full no-wrap").mark(
-                    f"builtin_row_{rule.id}"
-                ) as row:
-                    switch = ui.switch(value=rule.id not in state["disabled"]).props(
-                        f'dense aria-label="On: {rule.name}"'
-                    ).mark(f"builtin_{rule.id}")
+                with (
+                    ui.row()
+                    .classes("items-center gap-3 w-full no-wrap")
+                    .mark(f"builtin_row_{rule.id}") as row
+                ):
+                    switch = (
+                        ui.switch(value=rule.id not in state["disabled"])
+                        .props(f'dense aria-label="On: {rule.name}"')
+                        .mark(f"builtin_{rule.id}")
+                    )
                     with ui.column().classes("gap-0 flex-1 min-w-0"):
                         ui.label(rule.name).classes("font-semibold").tooltip(
                             rule.description or rule.name
@@ -475,9 +484,11 @@ def build_rules_page() -> None:
                 "severity": existing.severity if existing else "Medium",
                 "description": existing.description if existing else "",
                 "scope": existing.scope if existing else "Measure",
-                "conditions": [_row(c) for c in existing.conditions] if existing else [
-                    {"property": "name", "op": "matches", "value": ""}
-                ],
+                "conditions": (
+                    [_row(c) for c in existing.conditions]
+                    if existing
+                    else [{"property": "name", "op": "matches", "value": ""}]
+                ),
                 "any": [_row(c) for c in existing.any] if existing else [],
             }
             others = [r for r in state["rules"] if existing is None or r.id != existing.id]
@@ -511,11 +522,17 @@ def build_rules_page() -> None:
                             ui.select(choices, label="Property").bind_value(
                                 row, "property"
                             ).classes("w-44").mark(f"cond_property_{group}_{number}")
-                            op = ui.select(list(bpa_custom.OPS), label="Op").bind_value(
-                                row, "op"
-                            ).classes("w-36").mark(f"cond_op_{group}_{number}")
-                            value = ui.input().bind_value(row, "value").classes("grow").mark(
-                                f"cond_value_{group}_{number}"
+                            op = (
+                                ui.select(list(bpa_custom.OPS), label="Op")
+                                .bind_value(row, "op")
+                                .classes("w-36")
+                                .mark(f"cond_op_{group}_{number}")
+                            )
+                            value = (
+                                ui.input()
+                                .bind_value(row, "value")
+                                .classes("grow")
+                                .mark(f"cond_value_{group}_{number}")
                             )
                             show_value(value, row["op"])
                             # No refresh here: a rebuilt, bound select would fire it again
@@ -592,9 +609,9 @@ def build_rules_page() -> None:
                     test_box.clear()
                     with test_box:
                         count = len(findings)
-                        ui.label(
-                            f"{count} finding{'' if count == 1 else 's'} on {name}"
-                        ).classes("font-semibold").mark("test_summary")
+                        ui.label(f"{count} finding{'' if count == 1 else 's'} on {name}").classes(
+                            "font-semibold"
+                        ).mark("test_summary")
                         for finding in findings[:TEST_LIMIT]:
                             ui.label(f"{finding.object_type}: {finding.object_name}").classes(
                                 "text-sm"
@@ -617,19 +634,21 @@ def build_rules_page() -> None:
 
                 with ui.row().classes("w-full items-center justify-end gap-2"):
                     ready = last_run() is not None
-                    test_button = ui.button("Test", icon="science", on_click=test).props(
-                        "flat color=primary"
-                    ).mark("rule_test")
+                    test_button = (
+                        ui.button("Test", icon="science", on_click=test)
+                        .props("flat color=primary")
+                        .mark("rule_test")
+                    )
                     if not ready:
                         test_button.disable()
-                        ui.label("Run a documentation first").classes(
-                            "text-sm text-grey-7"
-                        ).mark("test_needs_run")
+                        ui.label("Run a documentation first").classes("text-sm text-grey-7").mark(
+                            "test_needs_run"
+                        )
                     ui.space()
                     ui.button("Cancel", on_click=dialog.close).props("flat").mark("rule_cancel")
-                    ui.button("Save", icon="save", on_click=save_form).props(
-                        "color=primary"
-                    ).mark("rule_save")
+                    ui.button("Save", icon="save", on_click=save_form).props("color=primary").mark(
+                        "rule_save"
+                    )
             # Closed (Save, Cancel, Esc or a click outside): gone, so it never shows stale values
             dialog.on_value_change(lambda e: None if e.value else dialog.delete())
             dialog.open()

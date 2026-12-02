@@ -56,7 +56,9 @@ def test_top_level_sections(data):
 
 
 def test_the_report_is_a_level_above_its_pages(data):
-    assert data["reports"] == [{"name": "Sample", "file": "Sample.pbix", "pages": ["Sales", "Detail"]}]
+    assert data["reports"] == [
+        {"name": "Sample", "file": "Sample.pbix", "pages": ["Sales", "Detail"]}
+    ]
     for page in data["report"]["pages"]:
         assert page["report"] == "Sample" and page["title"] == page["name"]
     assert {f["report"] for f in data["report"]["filters"]} == {"Sample"}

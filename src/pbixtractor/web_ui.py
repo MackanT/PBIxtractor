@@ -111,7 +111,11 @@ def _serve_catalog_file(path: str) -> FileResponse:
         raise HTTPException(status_code=404)
     root = folder.resolve()
     target = (root / path).resolve()
-    allowed = target.parent == root and target.name in ("catalog.html", "catalog.json", "lineage.html")
+    allowed = target.parent == root and target.name in (
+        "catalog.html",
+        "catalog.json",
+        "lineage.html",
+    )
     allowed |= target.parent.parent == root / "models"  # models/<key>/<file>, checked resolved
     if not allowed or not target.is_file():
         raise HTTPException(status_code=404)
@@ -283,7 +287,11 @@ def _stats(report_json: dict) -> list[tuple[str, object, str]]:
         ("Tables", len(report_json["model"]["tables"]), "primary"),
         ("Measures", measures, "primary"),
         # Row-level security: worth seeing at a glance (the model protects its data)
-        *([("RLS roles", len(roles), "warning")] if (roles := report_json["model"].get("roles")) else []),
+        *(
+            [("RLS roles", len(roles), "warning")]
+            if (roles := report_json["model"].get("roles"))
+            else []
+        ),
         ("Unused columns", len(report_json["unused"]["columns"]), "warning"),
         ("Unused measures", len(report_json["unused"]["measures"]), "warning"),
         ("Buttons", sum(1 for i in items if i["type"] == "Button"), "primary"),
@@ -306,8 +314,14 @@ def _table(rows: list[dict], columns: list[tuple[str, str]], empty: str) -> None
         rows=rows,
         columns=[
             # pre-line: multi-line values (e.g. a bookmark's filters) keep their line breaks
-            {"name": key, "label": label, "field": key, "align": "left", "sortable": True,
-             "style": "white-space: pre-line"}
+            {
+                "name": key,
+                "label": label,
+                "field": key,
+                "align": "left",
+                "sortable": True,
+                "style": "white-space: pre-line",
+            }
             for key, label in columns
         ],
         row_key="_id",
@@ -353,7 +367,9 @@ def _render_result(container: ui.element, result: ExtractionResult, options: Ext
         roles = result.report_json["model"].get("roles") or []
         if roles:
             # Protected data: the documentation describes it and the filters that protect it
-            with ui.card().classes("w-full edge-attn tint-warning").props("flat").mark("rls_notice"):
+            with (
+                ui.card().classes("w-full edge-attn tint-warning").props("flat").mark("rls_notice")
+            ):
                 with ui.row().classes("items-center no-wrap gap-2"):
                     ui.icon("lock", color="secondary", size="sm")
                     ui.label(
@@ -378,15 +394,17 @@ def _render_result(container: ui.element, result: ExtractionResult, options: Ext
                     ui.button(
                         "Open catalog",
                         icon="menu_book",
-                        on_click=lambda: ui.navigate.to(_themed("/catalog/catalog.html"), new_tab=True),
+                        on_click=lambda: ui.navigate.to(
+                            _themed("/catalog/catalog.html"), new_tab=True
+                        ),
                     ).props("outline color=primary").mark("open_catalog")
                     if (Path(path).parent / "lineage.html").is_file():
                         _cross_lineage_button("open_cross_lineage")
                     continue
                 label, file_icon = FILE_LABELS.get(kind, (kind, "download"))
-                ui.button(
-                    label, icon=file_icon, on_click=lambda p=path: ui.download.file(p)
-                ).props("outline color=primary")
+                ui.button(label, icon=file_icon, on_click=lambda p=path: ui.download.file(p)).props(
+                    "outline color=primary"
+                )
             if hasattr(os, "startfile") and web_config.CONFIG.local_machine:
                 ui.button(
                     "Open folder",
@@ -407,15 +425,17 @@ def _render_result(container: ui.element, result: ExtractionResult, options: Ext
             with ui.tab_panel(lineage_tab).classes("p-0"):
                 lineage_url = _themed(f"/files/{token}/{result.files['lineage'].name}")
                 with ui.row().classes("w-full justify-end"):
-                    ui.link("Open in a new tab", lineage_url, new_tab=True).classes("text-sm text-primary")
+                    ui.link("Open in a new tab", lineage_url, new_tab=True).classes(
+                        "text-sm text-primary"
+                    )
                 ui.element("iframe").props(f'src="{lineage_url}"').classes(
                     "lineage-frame w-full h-[85vh] min-h-[600px] rounded-xl"
                 )
             with ui.tab_panel(quality_tab):
                 if doc["quality"] is None:
-                    ui.label(
-                        "The model quality check did not run (see the log)"
-                    ).classes("text-grey-7")
+                    ui.label("The model quality check did not run (see the log)").classes(
+                        "text-grey-7"
+                    )
                 else:
                     counts = Counter(v["rule"] for v in doc["quality"])
                     first = {}
@@ -610,7 +630,9 @@ def _batch_results(container: ui.element, jobs: list[batch.BatchJob], catalog_di
     def open_lineage(outcome: batch.JobOutcome) -> None:
         token = secrets.token_urlsafe(8)
         _OUTPUT_DIRS[token] = outcome.options.output_dir
-        ui.navigate.to(_themed(f"/files/{token}/{Path(outcome.files['lineage']).name}"), new_tab=True)
+        ui.navigate.to(
+            _themed(f"/files/{token}/{Path(outcome.files['lineage']).name}"), new_tab=True
+        )
 
     @ui.refreshable
     def view() -> None:
@@ -620,16 +642,18 @@ def _batch_results(container: ui.element, jobs: list[batch.BatchJob], catalog_di
             with ui.row().classes("w-full items-center"):
                 if not state["finished"]:
                     ui.spinner(size="md", color="primary")
-                    ui.label(f"Documenting {runnable} model{'s' if runnable != 1 else ''}").classes("text-h6")
+                    ui.label(f"Documenting {runnable} model{'s' if runnable != 1 else ''}").classes(
+                        "text-h6"
+                    )
                     ui.label(f"{len(settled)} of {len(jobs)} done").classes("text-grey-7")
                 else:
                     final = [o for o in outcomes if o is not None]
                     documented = any(o.ok for o in final)
                     failed = any(o.status == "error" for o in final)
                     icon, colour = (
-                        ("check_circle", "positive") if documented and not failed
-                        else ("warning", "warning") if documented
-                        else ("error", "negative")
+                        ("check_circle", "positive")
+                        if documented and not failed
+                        else ("warning", "warning") if documented else ("error", "negative")
                     )
                     ui.icon(icon, color=colour, size="md")
                     ui.label("Done" if documented else "Nothing documented").classes("text-h6")
@@ -639,7 +663,9 @@ def _batch_results(container: ui.element, jobs: list[batch.BatchJob], catalog_di
                         ui.button(
                             "Open catalog",
                             icon="menu_book",
-                            on_click=lambda: ui.navigate.to(_themed("/catalog/catalog.html"), new_tab=True),
+                            on_click=lambda: ui.navigate.to(
+                                _themed("/catalog/catalog.html"), new_tab=True
+                            ),
                         ).props("outline color=primary").mark("batch_catalog")
                     if documented and (catalog_dir / "lineage.html").is_file():
                         _cross_lineage_button("batch_cross_lineage")
@@ -655,16 +681,20 @@ def _batch_results(container: ui.element, jobs: list[batch.BatchJob], catalog_di
                         ui.label(f"{', '.join(job.reports) or 'No report'} · {job.source}").classes(
                             "text-xs text-grey-7 break-words"
                         )
-                    message = outcome.message if outcome and outcome.status in ("error", "skipped") else text
+                    message = (
+                        outcome.message
+                        if outcome and outcome.status in ("error", "skipped")
+                        else text
+                    )
                     ui.label(message).classes(f"text-sm text-{colour} break-words max-w-[45%]")
                     if outcome is not None and outcome.ok:
-                        ui.button("Details", icon="visibility", on_click=lambda o=outcome: details(o)).props(
-                            "flat dense no-caps"
-                        ).mark("batch_details")
+                        ui.button(
+                            "Details", icon="visibility", on_click=lambda o=outcome: details(o)
+                        ).props("flat dense no-caps").mark("batch_details")
                         if outcome.files.get("lineage"):
-                            ui.button(icon="open_in_new", on_click=lambda o=outcome: open_lineage(o)).props(
-                                "flat dense round"
-                            ).tooltip("Lineage viewer (new tab)")
+                            ui.button(
+                                icon="open_in_new", on_click=lambda o=outcome: open_lineage(o)
+                            ).props("flat dense round").tooltip("Lineage viewer (new tab)")
 
     container.clear()
     with container:
@@ -778,7 +808,13 @@ def _build_shell(active: str = "/"):
             entries.append(("menu_book", "Catalog", None, "/catalog/catalog.html", "nav_catalog"))
             if (Path(_CATALOG["dir"]) / "lineage.html").is_file():
                 entries.append(
-                    ("hub", "Lineage across models", None, "/catalog/lineage.html", "nav_cross_lineage")
+                    (
+                        "hub",
+                        "Lineage across models",
+                        None,
+                        "/catalog/lineage.html",
+                        "nav_cross_lineage",
+                    )
                 )
         for icon, label, app_page, page, marker in entries:
             current = app_page == active
@@ -881,7 +917,9 @@ def build_page(
     # (ui.sub_pages) builds this after the first load, when added <body> HTML never arrives
     ui.timer(0.01, lambda: ui.run_javascript(_THEME_SYNC), once=True)
 
-    with ui.column().classes("w-full gap-4" if embedded else "w-full max-w-screen-2xl mx-auto p-4 gap-4"):
+    with ui.column().classes(
+        "w-full gap-4" if embedded else "w-full max-w-screen-2xl mx-auto p-4 gap-4"
+    ):
         if title if title is not None else not embedded:
             page_title(
                 "Document a report",
@@ -898,13 +936,17 @@ def build_page(
                     ui.button(
                         "Open catalog",
                         icon="menu_book",
-                        on_click=lambda: ui.navigate.to(_themed("/catalog/catalog.html"), new_tab=True),
+                        on_click=lambda: ui.navigate.to(
+                            _themed("/catalog/catalog.html"), new_tab=True
+                        ),
                     ).props("flat color=primary").mark("page_catalog")
                     if (Path(_CATALOG["dir"]) / "lineage.html").is_file():
                         ui.button(
                             "Lineage across models",
                             icon="hub",
-                            on_click=lambda: ui.navigate.to(_themed("/catalog/lineage.html"), new_tab=True),
+                            on_click=lambda: ui.navigate.to(
+                                _themed("/catalog/lineage.html"), new_tab=True
+                            ),
                         ).props("flat color=primary").mark("page_cross_lineage")
 
         catalog_link()
@@ -952,23 +994,44 @@ def build_page(
                     # only when the browser runs on the server's own PC - and only for what a
                     # browser cannot upload (a PBIP project folder); otherwise uploads fill them
                     paths = (
-                        ui.expansion("Use files on this PC instead (e.g. a PBIP project folder)", icon="folder_open")
+                        ui.expansion(
+                            "Use files on this PC instead (e.g. a PBIP project folder)",
+                            icon="folder_open",
+                        )
                         .classes("w-full")
                         .props("dense")
                         .mark("paths")
                     )
                     paths.set_visibility(local)
-                    with paths, ui.row().classes("w-full items-center no-wrap").mark("report_row") as report_row:
-                        report_input = ui.input(
-                            "Report (.pbix, .pbip or .Report folder)",
-                            placeholder=r"C:\Reports\Sales.pbix",
-                        ).classes("grow").mark("report")
+                    with (
+                        paths,
+                        ui.row()
+                        .classes("w-full items-center no-wrap")
+                        .mark("report_row") as report_row,
+                    ):
+                        report_input = (
+                            ui.input(
+                                "Report (.pbix, .pbip or .Report folder)",
+                                placeholder=r"C:\Reports\Sales.pbix",
+                            )
+                            .classes("grow")
+                            .mark("report")
+                        )
                         picker_button(report_input, REPORT_SUFFIXES, report_folders=True)
-                    with paths, ui.row().classes("w-full items-center no-wrap").mark("model_row") as model_row:
-                        model_input = ui.input(
-                            "Model (.bim or TMDL model.tmdl) - found automatically; a .pbix with "
-                            "its own model needs none"
-                        ).classes("grow").mark("model")
+                    with (
+                        paths,
+                        ui.row()
+                        .classes("w-full items-center no-wrap")
+                        .mark("model_row") as model_row,
+                    ):
+                        model_input = (
+                            ui.input(
+                                "Model (.bim or TMDL model.tmdl) - found automatically; a .pbix with "
+                                "its own model needs none"
+                            )
+                            .classes("grow")
+                            .mark("model")
+                        )
                         picker_button(model_input, (".bim", ".tmdl"))
                     report_row.set_visibility(local)
                     model_row.set_visibility(local)
@@ -983,7 +1046,9 @@ def build_page(
                         name = Path(event.file.name).name
                         suffix = Path(name).suffix.lower()
                         if suffix not in UPLOAD_SUFFIXES:
-                            ui.notify(f"{name}: drop a .pbix report or a .bim model.", type="warning")
+                            ui.notify(
+                                f"{name}: drop a .pbix report or a .bim model.", type="warning"
+                            )
                             return
                         target = output_root() / UPLOAD_FOLDER_NAME / name
                         await event.file.save(target)
@@ -1064,8 +1129,10 @@ def build_page(
                         # separately - one documentation per model, all added to the catalog
                         plan = drop_plan(reports) if len(reports) > 1 else []
                         separate = len(plan) > 1
-                        title = "Report:" if len(reports) == 1 else (
-                            "Dropped:" if separate else "Documented together:"
+                        title = (
+                            "Report:"
+                            if len(reports) == 1
+                            else ("Dropped:" if separate else "Documented together:")
                         )
                         marker = "together" if len(reports) > 1 else "selected"
                         with ui.row().classes("w-full items-center gap-1").mark(marker):
@@ -1077,19 +1144,27 @@ def build_page(
                                     on_value_change=lambda _, p=path: remove_from_drop(p),
                                 ).props("dense outline color=primary")
                         if not separate:
-                            text, tone = _model_status(reports[0], (model_input.value or "").strip('"'))
-                            ui.label(f"Model: {text}").classes(f"text-sm text-{tone}").mark("model_status")
+                            text, tone = _model_status(
+                                reports[0], (model_input.value or "").strip('"')
+                            )
+                            ui.label(f"Model: {text}").classes(f"text-sm text-{tone}").mark(
+                                "model_status"
+                            )
                         if separate:
                             models = sum(1 for job in plan if not job.skip_reason)
                             unusable = len(plan) - models
                             if models > 1:
-                                text = (f"{models} models: each is documented separately, and all "
-                                        "are added to the catalog")
+                                text = (
+                                    f"{models} models: each is documented separately, and all "
+                                    "are added to the catalog"
+                                )
                             elif models == 1:
                                 text = "1 model: documented and added to the catalog"
                             else:
-                                text = ("No model found for these reports - drop each one's .bim "
-                                        "with it (named like the report), or the one .bim they share")
+                                text = (
+                                    "No model found for these reports - drop each one's .bim "
+                                    "with it (named like the report), or the one .bim they share"
+                                )
                             if models and unusable:
                                 text += f" - {unusable} without a model or report (skipped)"
                             ui.label(text).classes(
@@ -1131,7 +1206,9 @@ def build_page(
                     remembered = stored_choices()
                     with ui.row().classes("w-full items-center no-wrap gap-2"):
                         add_catalog = (
-                            ui.switch("Add to catalog", value=bool(remembered.get("catalog_enabled")))
+                            ui.switch(
+                                "Add to catalog", value=bool(remembered.get("catalog_enabled"))
+                            )
                             .tooltip(
                                 "Also add this model to a catalog folder: one searchable page for "
                                 "all documented models (the same model again replaces its entry)"
@@ -1364,8 +1441,11 @@ def build_page(
             whole = getattr(panel, "is_batch", False)
             if not panel.ready():
                 ui.notify(
-                    "List the models and tick the ones to document first." if whole
-                    else "Choose a report first.",
+                    (
+                        "List the models and tick the ones to document first."
+                        if whole
+                        else "Choose a report first."
+                    ),
                     type="warning",
                 )
                 return
@@ -1376,7 +1456,11 @@ def build_page(
             fetched = await download_remote_report(panel.fetch)
             if fetched is None:
                 return
-            report, model, extra_reports = fetched.report_folder, fetched.model_path, fetched.extra_reports
+            report, model, extra_reports = (
+                fetched.report_folder,
+                fetched.model_path,
+                fetched.extra_reports,
+            )
             name, service_model = fetched.name, fetched.service_model
             if fetched.model_mode and output_input.value == suggested_output["value"]:
                 output_input.value = str(output_root() / name)  # named after the model
@@ -1401,7 +1485,8 @@ def build_page(
                 jobs = drop_plan([report, *extras])
                 if not any(job.prepare for job in jobs):  # e.g. no .bim for reports without a model
                     ui.notify(
-                        "Nothing to document - " + "; ".join(f"{j.model}: {j.skip_reason}" for j in jobs),
+                        "Nothing to document - "
+                        + "; ".join(f"{j.model}: {j.skip_reason}" for j in jobs),
                         type="warning",
                         multi_line=True,
                     )
@@ -1418,7 +1503,9 @@ def build_page(
                 if prepared is None:
                     return
                 report, extra_reports, model = (
-                    prepared.report_paths[0], prepared.report_paths[1:], prepared.model_path
+                    prepared.report_paths[0],
+                    prepared.report_paths[1:],
+                    prepared.model_path,
                 )
                 name, service_model = prepared.name or model_name(model), prepared.service_model
                 if output_input.value == auto_output["value"]:
@@ -1428,7 +1515,9 @@ def build_page(
                 reference = live_connection(report) if model is None else None
                 if reference is not None:
                     # A live-connected .pbix: its model is published - get it from Fabric
-                    published = await download_remote_report(_PublishedModelDownload(reference).fetch)
+                    published = await download_remote_report(
+                        _PublishedModelDownload(reference).fetch
+                    )
                     if published is None:
                         return
                     model = published.model_path
@@ -1453,7 +1542,9 @@ def build_page(
             extra_reports=extra_reports,
             not_included=not_included,
             service_statistics=service_stats.value,
-            catalog_dir=Path(catalog_input.value) if add_catalog.value and catalog_input.value else None,
+            catalog_dir=(
+                Path(catalog_input.value) if add_catalog.value and catalog_input.value else None
+            ),
             service_model=service_model,
             bpa_rules=web_config.CONFIG.bpa_rules,
         )

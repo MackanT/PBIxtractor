@@ -155,9 +155,13 @@ def build_entry(doc: dict, identity: dict, name: str, links: dict) -> dict:
                     {
                         "id": v["id"],
                         "type": v["visual_type"],
-                        "label": visual_labels.get(f"visual:{page['name']}/{v['id']}", v["visual_type"]),
+                        "label": visual_labels.get(
+                            f"visual:{page['name']}/{v['id']}", v["visual_type"]
+                        ),
                         "title": v.get("title") or "",
-                        "fields": list(dict.fromkeys(f"{f['table']}[{f['name']}]" for f in v.get("fields", []))),
+                        "fields": list(
+                            dict.fromkeys(f"{f['table']}[{f['name']}]" for f in v.get("fields", []))
+                        ),
                     }
                     for v in visuals
                 ],
@@ -174,11 +178,16 @@ def build_entry(doc: dict, identity: dict, name: str, links: dict) -> dict:
     for report_filter in doc["report"].get("filters", []):
         if report_filter.get("field") and not report_filter.get("page"):
             owner = report_filter.get("report")
-            use(report_filter["field"], f"(report filter, {owner})" if several and owner else "(report filter)")
+            use(
+                report_filter["field"],
+                f"(report filter, {owner})" if several and owner else "(report filter)",
+            )
 
     # Measure names are unique in a model: "[Total]" (DAX text matching) -> "Sales[Total]"
     measure_refs = {
-        m["name"]: f"{t['name']}[{m['name']}]" for t in doc["model"]["tables"] for m in t["measures"]
+        m["name"]: f"{t['name']}[{m['name']}]"
+        for t in doc["model"]["tables"]
+        for m in t["measures"]
     }
     depends_on: dict[str, list[str]] = {}
     for dependency in doc.get("dependencies", []):
@@ -239,7 +248,9 @@ def build_entry(doc: dict, identity: dict, name: str, links: dict) -> dict:
         "documented": time.strftime("%Y-%m-%d %H:%M"),
         "generator": f"PBIxtractor {__version__}",
         "links": links,
-        "reports": [{"name": report, "pages": report_pages} for report, report_pages in reports.items()],
+        "reports": [
+            {"name": report, "pages": report_pages} for report, report_pages in reports.items()
+        ],
         "tables": tables,
         "usage": usage,
         "depends_on": depends_on,
@@ -292,15 +303,14 @@ def add_to_catalog(
             links[kind] = f"models/{identity['key']}/{Path(files[kind]).name}"
     # The lineage viewer across models is built from every model's viewer data
     (model_folder / LINEAGE_DATA).write_text(
-        json.dumps(build_viewer_data(doc), ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        json.dumps(build_viewer_data(doc), ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
     )
 
     entry = build_entry(doc, identity, name, links)
     entry_file = _inside(catalog_dir, "entries", f"{identity['key']}.json")
     entry_file.parent.mkdir(parents=True, exist_ok=True)
-    entry_file.write_text(
-        json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
+    entry_file.write_text(json.dumps(entry, ensure_ascii=False, indent=1), encoding="utf-8")
     return rebuild_catalog(catalog_dir) if rebuild else Path(catalog_dir) / CATALOG_HTML
 
 

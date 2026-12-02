@@ -101,10 +101,14 @@ class Token:
     def name(self) -> str:
         """The unquoted name of a quoted/bracket name or identifier ('A''s' -> A's)."""
         if self.kind == QUOTED_NAME:
-            body = self.text[1:-1] if self.text.endswith("'") and len(self.text) > 1 else self.text[1:]
+            body = (
+                self.text[1:-1] if self.text.endswith("'") and len(self.text) > 1 else self.text[1:]
+            )
             return body.replace("''", "'")
         if self.kind == BRACKET_NAME:
-            body = self.text[1:-1] if self.text.endswith("]") and len(self.text) > 1 else self.text[1:]
+            body = (
+                self.text[1:-1] if self.text.endswith("]") and len(self.text) > 1 else self.text[1:]
+            )
             return body.replace("]]", "]")
         return self.text
 
@@ -318,7 +322,9 @@ def reference_occurrences(
                     i += 2
                     continue
             previous = tokens[i - 1] if i > 0 else None
-            after_dot = previous is not None and previous.text == "." and previous.kind == PUNCTUATION
+            after_dot = (
+                previous is not None and previous.text == "." and previous.kind == PUNCTUATION
+            )
             if table.lower() in index.tables and not shadowed and not after_dot:
                 canonical = index.tables[table.lower()].name
                 add(("Table", canonical, canonical), True)

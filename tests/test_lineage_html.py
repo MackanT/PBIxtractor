@@ -150,7 +150,9 @@ def test_viewer_interactions_stay_fast(doc):
     # No list lookups in the lineage walk / grouping (a Set)
     assert "ids.indexOf(" not in script and "inView = new Set(ids)" in script
     # Debounced search over text and an order computed once; rows built lazily, one handler set
-    assert "SEARCH_DELAY = 150" in script and "setTimeout(function () { state.query = value" in script
+    assert (
+        "SEARCH_DELAY = 150" in script and "setTimeout(function () { state.query = value" in script
+    )
     assert "n.hay = (n.label" in script and "LIST_ORDER.sort(" in script
     assert "matches.sort(" not in script and "LIST_PAGE = 100" in script
     assert 'row.addEventListener("click"' not in script
@@ -173,7 +175,10 @@ def test_big_lineages_are_grouped_and_fit_frames_the_item(doc):
     assert "(grouped: " in script
     # A group node is stacked, has a "+" and expands on double-click / Enter / "+"
     assert '<rect class="stack"' in script and '<g class="expand">' in script
-    assert "function expand(gid)" in script and 'if (groupNodes[id]) expand(id); else select(id);' in script
+    assert (
+        "function expand(gid)" in script
+        and "if (groupNodes[id]) expand(id); else select(id);" in script
+    )
     assert 'id="collapse"' in html and "Collapse groups" in html
     # Jumping to an item inside a collapsed group expands it (list, details, #link)
     assert "function jump(id)" in script and 'addEventListener("hashchange"' in script
@@ -184,9 +189,14 @@ def test_big_lineages_are_grouped_and_fit_frames_the_item(doc):
     # Off-screen markers: from layout coordinates, at most one update per animation frame
     assert 'id="offscreen"' in html and html.count('class="btn off"') == 4
     assert "requestAnimationFrame(updateMarkers)" in script
-    markers = script[script.index("function hiddenBySide(") : script.index("function updateMarkers(")]
+    markers = script[
+        script.index("function hiddenBySide(") : script.index("function updateMarkers(")
+    ]
     assert "graph.xy[id]" in markers and "getBoundingClientRect" not in markers
-    assert "#offscreen { position: absolute; inset: 0; z-index: 2; pointer-events: none; contain: strict; }" in html
+    assert (
+        "#offscreen { position: absolute; inset: 0; z-index: 2; pointer-events: none; contain: strict; }"
+        in html
+    )
 
 
 def test_overview_bands_wrapping_and_labels(doc):
@@ -241,7 +251,7 @@ def test_page_follows_the_app_theme_and_embeds_its_fonts(doc):
     html = render_lineage_html(doc)
     assert 'font-family: "Source Sans 3"' in html and "data:font/woff2;base64," in html
     assert ':root[data-theme="dark"]' in html  # set by ?theme= or the app's toggle message
-    assert 'e.data && e.data.pbixtractorTheme' in html
+    assert "e.data && e.data.pbixtractorTheme" in html
     assert "#2563eb" not in html  # the old blue accent is gone
 
 
@@ -278,7 +288,10 @@ def _two_models(doc):
         for measure in table["measures"]:
             if measure["name"] == "Dynamic":
                 measure["expression"] = "[Total Amount] * 3"
-    return [(_entry(doc, "a", "Alpha"), build_viewer_data(doc)), (_entry(other, "b", "Beta"), build_viewer_data(other))]
+    return [
+        (_entry(doc, "a", "Alpha"), build_viewer_data(doc)),
+        (_entry(other, "b", "Beta"), build_viewer_data(other)),
+    ]
 
 
 def _unpacked(data: dict) -> dict:
@@ -288,7 +301,12 @@ def _unpacked(data: dict) -> dict:
     nodes = {}
     for n in data["nodes"]:
         model = data["models"][n["mi"]] if "mi" in n else {"key": "", "name": ""}
-        nodes[n["id"]] = {**n, "m": model["key"], "model": model["name"], "unused": n.get("unused", False)}
+        nodes[n["id"]] = {
+            **n,
+            "m": model["key"],
+            "model": model["name"],
+            "unused": n.get("unused", False),
+        }
     same, differs = {}, {}
     for group in data["same"]:
         apart = {(a, b): names for a, b, names in group["apart"]}
@@ -349,16 +367,27 @@ def test_lineage_across_models(doc):
     assert ["source|gold.dim_date", "b|table:Dates", "loads_from"] in unpacked["edges"]
     # Model nodes, linked only for the overviews (not in the lineage edges)
     model = nodes["model|a"]
-    assert (model["type"], model["group"], model["link"]) == ("model", "File", "models/a/Alpha_lineage.html")
+    assert (model["type"], model["group"], model["link"]) == (
+        "model",
+        "File",
+        "models/a/Alpha_lineage.html",
+    )
     assert ["source|gold.dim_date", "model|a", "loads_from"] in unpacked["model_edges"]
     report = next(n["id"] for n in nodes.values() if n["type"] == "report" and n["m"] == "a")
     assert ["model|a", report, "contains"] in unpacked["model_edges"]
     assert not any("model|" in e[0] or "model|" in e[1] for e in unpacked["edges"])
     # The same measure / column / table elsewhere: identical, or what differs
-    assert unpacked["same"]["a|measure:Sales[Total Amount]"] == [["b|measure:Sales[Total Amount]", True, []]]
-    assert unpacked["same"]["a|measure:Sales[Dynamic]"] == [["b|measure:Sales[Dynamic]", False, ["DAX"]]]
+    assert unpacked["same"]["a|measure:Sales[Total Amount]"] == [
+        ["b|measure:Sales[Total Amount]", True, []]
+    ]
+    assert unpacked["same"]["a|measure:Sales[Dynamic]"] == [
+        ["b|measure:Sales[Dynamic]", False, ["DAX"]]
+    ]
     assert unpacked["same"]["a|table:Dates"] == [["b|table:Dates", True, []]]
-    assert unpacked["differs"] == {"a|measure:Sales[Dynamic]": True, "b|measure:Sales[Dynamic]": True}
+    assert unpacked["differs"] == {
+        "a|measure:Sales[Dynamic]": True,
+        "b|measure:Sales[Dynamic]": True,
+    }
     # One layering: the same type in the same column for every model
     assert {n["layer"] for n in nodes.values() if n["type"] == "report"} == {nodes[report]["layer"]}
     assert data["rls"] == ["Alpha", "Beta"]
@@ -376,13 +405,25 @@ def test_lineage_across_models_compact_shape_loses_nothing(doc):
     third[0]["key"], third[0]["name"] = "c", "Gamma"
     models.append(third)
     data = build_multi_viewer_data(models)
-    assert data["models"] == [{"key": "a", "name": "Alpha"}, {"key": "b", "name": "Beta"}, {"key": "c", "name": "Gamma"}]
+    assert data["models"] == [
+        {"key": "a", "name": "Alpha"},
+        {"key": "b", "name": "Beta"},
+        {"key": "c", "name": "Gamma"},
+    ]
     assert not any("m" in n or "model" in n for n in data["nodes"])
     assert all(n.get("unused", True) is True for n in data["nodes"])  # false is left out
-    assert all(isinstance(e[0], int) and isinstance(e[1], int) for e in data["edges"] + data["model_edges"])
+    assert all(
+        isinstance(e[0], int) and isinstance(e[1], int) for e in data["edges"] + data["model_edges"]
+    )
     assert "differs" not in data  # derived from the groups' versions
-    group = next(g for g in data["same"] if data["nodes"][g["nodes"][0]]["id"] == "a|measure:Sales[Dynamic]")
-    assert (group["kind"], group["versions"], group["apart"]) == ("measure", [1, 2, 1], [[1, 2, ["DAX"]]])
+    group = next(
+        g for g in data["same"] if data["nodes"][g["nodes"][0]]["id"] == "a|measure:Sales[Dynamic]"
+    )
+    assert (group["kind"], group["versions"], group["apart"]) == (
+        "measure",
+        [1, 2, 1],
+        [[1, 2, ["DAX"]]],
+    )
 
     # Rebuilt the template's way, the former data comes back exactly
     unpacked = _unpacked(data)
@@ -390,7 +431,10 @@ def test_lineage_across_models_compact_shape_loses_nothing(doc):
     assert unpacked["same"] == same and unpacked["differs"] == differs
     assert len(same) == sum(len(g["nodes"]) for g in data["same"])
     former_nodes = {
-        f"{entry['key']}|{n['id']}": n for entry, viewer in models for n in viewer["nodes"] if n["type"] != "source"
+        f"{entry['key']}|{n['id']}": n
+        for entry, viewer in models
+        for n in viewer["nodes"]
+        if n["type"] != "source"
     }
     for node_id, former in former_nodes.items():
         node = unpacked["nodes"][node_id]
@@ -401,7 +445,9 @@ def test_lineage_across_models_compact_shape_loses_nothing(doc):
         assert node["m"] == node_id.split("|")[0]
     former_edges = {
         (f"{entry['key']}|{a}", f"{entry['key']}|{b}", kind)
-        for entry, viewer in models for a, b, kind in viewer["edges"] if not a.startswith("source:")
+        for entry, viewer in models
+        for a, b, kind in viewer["edges"]
+        if not a.startswith("source:")
     }
     assert former_edges <= {tuple(e) for e in unpacked["edges"]}
 
@@ -419,7 +465,9 @@ def test_lineage_across_models_renders_catalog_entries_from_before(doc):
             node.pop("dax_formatted", None)
     data = build_multi_viewer_data(models)
     assert not any("dax_formatted" in n for n in data["nodes"])
-    assert _unpacked(data)["same"]["a|measure:Sales[Dynamic]"] == [["b|measure:Sales[Dynamic]", False, ["DAX"]]]
+    assert _unpacked(data)["same"]["a|measure:Sales[Dynamic]"] == [
+        ["b|measure:Sales[Dynamic]", False, ["DAX"]]
+    ]
     assert '"multi":true' in render_multi_lineage_html(models)
 
 
@@ -435,14 +483,18 @@ def test_formatted_dax_is_an_extra_field(doc, data):
     # Already formatted: no extra field
     assert "dax_formatted" not in nodes["measure:Sales[Total Amount]"]
     # Tables (also calculated ones), pages, visuals: never
-    assert not any("dax_formatted" in n for n in data["nodes"] if n["type"] not in ("measure", "column"))
+    assert not any(
+        "dax_formatted" in n for n in data["nodes"] if n["type"] not in ("measure", "column")
+    )
 
     other = copy.deepcopy(doc)
     for table in other["model"]["tables"]:
         for measure in table["measures"]:
             if measure["name"] == "Total Amount":
                 measure["expression"] = "sum(Sales[Amount])"
-    measure = next(n for n in build_viewer_data(other)["nodes"] if n["id"] == "measure:Sales[Total Amount]")
+    measure = next(
+        n for n in build_viewer_data(other)["nodes"] if n["id"] == "measure:Sales[Total Amount]"
+    )
     assert measure["details"]["Expression"] == "sum(Sales[Amount])"  # as written
     assert measure["dax_formatted"] == "SUM ( Sales[Amount] )"
 
@@ -464,18 +516,24 @@ def test_panels_list_details_dax_guide_and_fit(doc):
     html = render_lineage_html(doc)
     script = html[html.rindex("<script>") :]
     # The list: "In this view (N)" with a "Whole model" switch, kept in memory only
-    assert '<div id="listHead" hidden><span id="listTitle"></span><button class="linkbtn" id="listScope">' in html
+    assert (
+        '<div id="listHead" hidden><span id="listTitle"></span><button class="linkbtn" id="listScope">'
+        in html
+    )
     assert '"In this view (" + fmt(graph.itemCount) + ")"' in script
     assert 'MULTI ? "All models" : "Whole model"' in script
     assert 'var listScope = "view"' in script  # memory only: never stored
     assert "listScope" not in "".join(re.findall(r"[^\n]*Storage[^\n]*", script))
-    assert "renderResults();  // \"In this view\": the drawn items and groups" in script
+    assert 'renderResults();  // "In this view": the drawn items and groups' in script
     # Compact chips with "Only unused" in the same row
     assert '<div class="chips" id="types"><label class="chip unused is-off"' in html
-    assert ".chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; font-size: 11px;" in html
+    assert (
+        ".chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 4px; font-size: 11px;"
+        in html
+    )
     # Details: per type, collapsible, no 200 cap, lazy rows
     assert "ids.slice(0, 200)" not in script and "SECTION_OPEN = 10" in script
-    assert 'html("details", "sect")' in script and 'byType(pair[0], ids)' in script
+    assert 'html("details", "sect")' in script and "byType(pair[0], ids)" in script
     assert "function lazyLinks(dd, ids, text)" in script
     # Formatted DAX with its toggle (sessionStorage, try/catch)
     assert "n.dax_formatted && !daxAsWritten" in script
@@ -492,7 +550,10 @@ def test_panels_list_details_dax_guide_and_fit(doc):
     assert re.search(r"var FIT_MAX = ([\d.]+);", script).group(1) == "0.75"
     assert "function areaW() { return size().w - covered(); }" in script
     assert "var NARROW_W = 1200, DETAILS_W = 320, TAB_W = 26" in script
-    assert "@media (max-width: 1199px)" in html and "#app.details-collapsed #details { width: 26px; }" in html
+    assert (
+        "@media (max-width: 1199px)" in html
+        and "#app.details-collapsed #details { width: 26px; }" in html
+    )
     assert 'id="detailsToggle"' in html
 
 
@@ -564,4 +625,3 @@ def test_review_fixes(doc):
     # D28: the graph size computed from the window at startup, not measured
     assert "function computedSize()" in script and "window.innerWidth" in script
     assert "svg.clientWidth" not in script
-

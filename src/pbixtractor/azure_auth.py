@@ -107,7 +107,12 @@ _REPLACE_RETRY_SECONDS = 0.05
 TENANTS_PAGE_TIMEOUT = 15  # seconds for one page of the tenant listing (one attempt, no retry)
 TENANTS_DEADLINE = 30  # seconds for the whole listing: a throttled tenant never holds a sign-in
 
-_INTERACTION_ERRORS = {"interaction_required", "login_required", "consent_required", "invalid_grant"}
+_INTERACTION_ERRORS = {
+    "interaction_required",
+    "login_required",
+    "consent_required",
+    "invalid_grant",
+}
 _SERVICE_PRINCIPAL_HELP = (
     "set a service principal in the environment: AZURE_TENANT_ID, AZURE_CLIENT_ID and "
     "AZURE_CLIENT_SECRET (or AZURE_CLIENT_CERTIFICATE_PATH)"
@@ -760,8 +765,10 @@ def _add_account(
             _drop_new_tokens(home_account_id, username)
             raise
     if listing_error is not None:
-        which = "the tenant signed in to and the home tenant were" if home_added else (
-            "the tenant signed in to was"
+        which = (
+            "the tenant signed in to and the home tenant were"
+            if home_added
+            else ("the tenant signed in to was")
         )
         warning = (
             f"Could not list the tenants of {username} ({listing_error}): only {which} added "
@@ -1107,7 +1114,9 @@ class RestClient:
             url = f"{self._api}/{url.lstrip('/')}"
         parts = urllib.parse.urlsplit(url)
         if parts.scheme != "https" and parts.hostname not in ("127.0.0.1", "localhost"):
-            raise ApiError(f"Refusing to send credentials over {parts.scheme or 'no scheme'}: {url}")
+            raise ApiError(
+                f"Refusing to send credentials over {parts.scheme or 'no scheme'}: {url}"
+            )
         data = json.dumps(body).encode() if body is not None else None
         for attempt in range(MAX_ATTEMPTS):
             last_attempt = attempt == MAX_ATTEMPTS - 1
@@ -1131,7 +1140,11 @@ class RestClient:
                             f"Unexpected non-JSON answer from {url.split('?')[0]} (HTTP "
                             f"{response.status}) - check the sign-in / access token."
                         )
-                    return response.status, response_headers, (json.loads(content) if content else None)
+                    return (
+                        response.status,
+                        response_headers,
+                        (json.loads(content) if content else None),
+                    )
             except urllib.error.HTTPError as error:
                 content = error.read()
                 if error.code in RETRY_STATUSES and not last_attempt:
@@ -1181,14 +1194,18 @@ _OPENER = urllib.request.build_opener(_NoCrossHostAuthRedirect)
 
 def _error_detail(body: dict) -> str:
     """The reason in a JSON error body: Fabric, Azure DevOps or Power BI format."""
-    if isinstance(body.get("error"), dict):  # Power BI: {"error": {"code", "message"?, "pbi.error"}}
+    if isinstance(
+        body.get("error"), dict
+    ):  # Power BI: {"error": {"code", "message"?, "pbi.error"}}
         error = body["error"]
         details = [
             str((d.get("detail") or {}).get("value", ""))
             for d in (error.get("pbi.error") or {}).get("details", [])
         ]
         return ": ".join(
-            part for part in (error.get("code"), error.get("message"), " ".join(filter(None, details))) if part
+            part
+            for part in (error.get("code"), error.get("message"), " ".join(filter(None, details)))
+            if part
         )
     code = body.get("errorCode") or body.get("typeKey") or ""
     return f"{code}: {body.get('message', '')}".strip(": ")

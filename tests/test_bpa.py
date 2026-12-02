@@ -94,9 +94,7 @@ def findings(database, statistics=None, rule_id=None):
 
 
 def fires(rule_id, database, object_name, statistics=None) -> bool:
-    return any(
-        v.object_name == object_name for v in findings(database, statistics, rule_id)
-    )
+    return any(v.object_name == object_name for v in findings(database, statistics, rule_id))
 
 
 def ignore(*rule_ids) -> list[dict]:
@@ -120,176 +118,522 @@ MANY = {"toCardinality": "many"}
 # Each non-DAX rule: (rule ID, a model where it fires, the object, a model where it does not,
 # statistics for both runs)
 CASES = [
-    ("AVOID_FLOATING_POINT_DATA_TYPES",
-     db([table("T", [col("A", "double")])]), "'T'[A]",
-     db([table("T", [col("A", "decimal")])]), None),
-    ("ISAVAILABLEINMDX_FALSE_NONATTRIBUTE_COLUMNS",
-     db([table("T", [col("A", isHidden=True)])]), "'T'[A]",
-     db([table("T", [col("A", isHidden=True, isAvailableInMdx=False)])]), None),
-    ("AVOID_BI-DIRECTIONAL_RELATIONSHIPS_AGAINST_HIGH-CARDINALITY_COLUMNS",
-     fact_dim(BOTH), "'Fact'[Key]", fact_dim(BOTH), "cardinality"),
-    ("REDUCE_USAGE_OF_LONG-LENGTH_COLUMNS_WITH_HIGH_CARDINALITY",
-     db([table("T", [col("A", annotations=[{"name": "LongLengthRowCount", "value": "600000"}])])]),
-     "'T'[A]",
-     db([table("T", [col("A", annotations=[{"name": "LongLengthRowCount", "value": "10"}])])]),
-     None),
-    ("SPLIT_DATE_AND_TIME",
-     db([table("T", [col("A", "dateTime",
-                         annotations=[{"name": "DateTimeWithHourMinSec", "value": "3"}])])]),
-     "'T'[A]",
-     db([table("T", [col("A", "dateTime",
-                         annotations=[{"name": "DateTimeWithHourMinSec", "value": "0"}])])]),
-     None),
+    (
+        "AVOID_FLOATING_POINT_DATA_TYPES",
+        db([table("T", [col("A", "double")])]),
+        "'T'[A]",
+        db([table("T", [col("A", "decimal")])]),
+        None,
+    ),
+    (
+        "ISAVAILABLEINMDX_FALSE_NONATTRIBUTE_COLUMNS",
+        db([table("T", [col("A", isHidden=True)])]),
+        "'T'[A]",
+        db([table("T", [col("A", isHidden=True, isAvailableInMdx=False)])]),
+        None,
+    ),
+    (
+        "AVOID_BI-DIRECTIONAL_RELATIONSHIPS_AGAINST_HIGH-CARDINALITY_COLUMNS",
+        fact_dim(BOTH),
+        "'Fact'[Key]",
+        fact_dim(BOTH),
+        "cardinality",
+    ),
+    (
+        "REDUCE_USAGE_OF_LONG-LENGTH_COLUMNS_WITH_HIGH_CARDINALITY",
+        db(
+            [
+                table(
+                    "T", [col("A", annotations=[{"name": "LongLengthRowCount", "value": "600000"}])]
+                )
+            ]
+        ),
+        "'T'[A]",
+        db([table("T", [col("A", annotations=[{"name": "LongLengthRowCount", "value": "10"}])])]),
+        None,
+    ),
+    (
+        "SPLIT_DATE_AND_TIME",
+        db(
+            [
+                table(
+                    "T",
+                    [
+                        col(
+                            "A",
+                            "dateTime",
+                            annotations=[{"name": "DateTimeWithHourMinSec", "value": "3"}],
+                        )
+                    ],
+                )
+            ]
+        ),
+        "'T'[A]",
+        db(
+            [
+                table(
+                    "T",
+                    [
+                        col(
+                            "A",
+                            "dateTime",
+                            annotations=[{"name": "DateTimeWithHourMinSec", "value": "0"}],
+                        )
+                    ],
+                )
+            ]
+        ),
+        None,
+    ),
     ("LARGE_TABLES_SHOULD_BE_PARTITIONED", fact_dim(), "'Fact'", fact_dim(), "rows"),
-    ("SNOWFLAKE_SCHEMA_ARCHITECTURE",
-     db([table("A", [col("K")]), table("T", [col("K"), col("L")]), table("B", [col("L")])],
-        [rel("A", "K", "T", "K"), rel("T", "L", "B", "L")]), "'T'",
-     db([table("A", [col("K")]), table("T", [col("K")])], [rel("A", "K", "T", "K")]), None),
-    ("MODEL_SHOULD_HAVE_A_DATE_TABLE",
-     db([table("T", [col("A")])]), "Model",
-     db([table("D", [col("Date", "dateTime", isKey=True)], dataCategory="Time")]), None),
-    ("DATE/CALENDAR_TABLES_SHOULD_BE_MARKED_AS_A_DATE_TABLE",
-     db([table("Calendar", [col("Date", "dateTime")])]), "'Calendar'",
-     db([table("Calendar", [col("Date", "dateTime", isKey=True)], dataCategory="Time")]), None),
-    ("REMOVE_AUTO-DATE_TABLE",
-     db([calc_table("LocalDateTable_1", [col("Date", "dateTime")])]), "'LocalDateTable_1'",
-     db([table("LocalDateTable_1", [col("Date", "dateTime")])]), None),
-    ("AVOID_EXCESSIVE_BI-DIRECTIONAL_OR_MANY-TO-MANY_RELATIONSHIPS",
-     fact_dim(BOTH), "Model", fact_dim(), None),
-    ("MODEL_USING_DIRECT_QUERY_AND_NO_AGGREGATIONS",
-     db([table("T", [col("A")], partitions=[
-         {"name": "T", "mode": "directQuery", "source": {"type": "m", "expression": "x"}}])],
-        defaultPowerBIDataSourceVersion="powerBI_V3"), "Model",
-     db([table("T", [col("A", alternateOf={"summarization": "sum"})], partitions=[
-         {"name": "T", "mode": "directQuery", "source": {"type": "m", "expression": "x"}}])],
-        defaultPowerBIDataSourceVersion="powerBI_V3"), None),
-    ("MINIMIZE_POWER_QUERY_TRANSFORMATIONS",
-     db([table("T", [col("A")], partitions=[
-         {"name": "P", "source": {"type": "m", "expression": "Table.AddColumn(x, \"a\")"}}])]),
-     "P", db([table("T", [col("A")], partitions=[
-         {"name": "P", "source": {"type": "m", "expression": "let x = 1 in x"}}])]), None),
-    ("AVOID_USING_MANY-TO-MANY_RELATIONSHIPS_ON_TABLES_USED_FOR_DYNAMIC_ROW_LEVEL_SECURITY",
-     fact_dim(MANY, roles=[{"name": "R", "tablePermissions": [
-         {"name": "Fact", "filterExpression": "Fact[Key] = 1"}]}]), "'Fact'",
-     fact_dim(roles=[{"name": "R", "tablePermissions": [
-         {"name": "Fact", "filterExpression": "Fact[Key] = 1"}]}]), None),
-    ("UNPIVOT_PIVOTED_(MONTH)_DATA",
-     db([table("T", [col(m) for m in MONTHS])]), "'T'",
-     db([table("T", [col(m) for m in MONTHS[:5]])]), None),
-    ("MANY-TO-MANY_RELATIONSHIPS_SHOULD_BE_SINGLE-DIRECTION",
-     fact_dim({**MANY, **BOTH}), "'Fact'[Key] <--> 'Dim'[Key]", fact_dim(MANY), None),
-    ("REDUCE_USAGE_OF_CALCULATED_TABLES",
-     db([calc_table("C", [col("A")])]), "'C'", db([table("C", [col("A")])]), None),
-    ("REMOVE_REDUNDANT_COLUMNS_IN_RELATED_TABLES",
-     db([table("Fact", [col("Key"), col("Name", "string")]),
-         table("Dim", [col("Key"), col("Name", "string")])],
-        [rel("Fact", "Key", "Dim", "Key")]), "'Fact'[Name]",
-     db([table("Fact", [col("Key"), col("Name", "string")]),
-         table("Dim", [col("Key"), col("Name", "string")])]), None),
-    ("REDUCE_NUMBER_OF_CALCULATED_COLUMNS",
-     db([table("T", [calc(f"C{i}") for i in range(6)])]), "Model",
-     db([table("T", [calc(f"C{i}") for i in range(5)])]), None),
-    ("CHECK_IF_BI-DIRECTIONAL_AND_MANY-TO-MANY_RELATIONSHIPS_ARE_VALID",
-     fact_dim(BOTH), "'Fact'[Key] <--> 'Dim'[Key]", fact_dim(), None),
-    ("DATA_COLUMNS_MUST_HAVE_A_SOURCE_COLUMN",
-     db([table("T", [{"name": "A", "dataType": "int64"}])]), "'T'[A]",
-     db([table("T", [col("A")])]), None),
-    ("AVOID_STRUCTURED_DATA_SOURCES_WITH_PROVIDER_PARTITIONS",
-     db([table("T", [col("A")], partitions=[
-         {"name": "P", "source": {"type": "query", "query": "SELECT 1", "dataSource": "S"}}])],
-        dataSources=[{"name": "S", "type": "structured"}]), "P",
-     db([table("T", [col("A")], partitions=[
-         {"name": "P", "source": {"type": "query", "query": "SELECT 1", "dataSource": "S"}}])],
-        dataSources=[{"name": "S", "type": "provider"}]), None),
-    ("RELATIONSHIP_COLUMNS_SAME_DATA_TYPE",
-     fact_dim(dim_column=col("Key", "string")), "'Fact'[Key] --> 'Dim'[Key]", fact_dim(), None),
-    ("AVOID_INVALID_NAME_CHARACTERS",
-     db([table("T", [col("A")], [{**MEASURE, "name": "To\x01tal"}])]), "[To\x01tal]",
-     db([table("T", [col("A")], [MEASURE])]), None),
-    ("AVOID_INVALID_DESCRIPTION_CHARACTERS",
-     db([table("T", [col("A", description="bad\x07")])]), "'T'[A]",
-     db([table("T", [col("A", description="two\nlines")])]), None),
-    ("SET_ISAVAILABLEINMDX_TO_TRUE_ON_NECESSARY_COLUMNS",
-     db([table("T", [col("N", isAvailableInMdx=False), col("M", "string", sortByColumn="N")])]),
-     "'T'[N]",
-     db([table("T", [col("N", isAvailableInMdx=False), col("M", "string")])]), None),
-    ("FIX_REFERENTIAL_INTEGRITY_VIOLATIONS",
-     fact_dim({"annotations": [{"name": "Vertipaq_RIViolationInvalidRows", "value": "5"}]}),
-     "'Fact'[Key] --> 'Dim'[Key]",
-     fact_dim({"annotations": [{"name": "Vertipaq_RIViolationInvalidRows", "value": "0"}]}),
-     None),
-    ("REMOVE_DATA_SOURCES_NOT_REFERENCED_BY_ANY_PARTITIONS",
-     db([table("T", [col("A")])], dataSources=[{"name": "SqlServer", "type": "provider"}]),
-     "SqlServer",
-     db([table("T", [col("A")], partitions=[{"name": "P", "source": {
-         "type": "query", "query": "SELECT 1", "dataSource": "SqlServer"}}])],
-        dataSources=[{"name": "SqlServer", "type": "provider"}]), None),
-    ("REMOVE_ROLES_WITH_NO_MEMBERS",
-     db([table("T", [col("A")])], roles=[{"name": "R"}]), "R",
-     db([table("T", [col("A")])], roles=[{"name": "R", "members": [{"memberName": "a@b.c"}]}]),
-     None),
-    ("ENSURE_TABLES_HAVE_RELATIONSHIPS",
-     db([table("Fact", [col("Key")]), table("Dim", [col("Key")])]), "'Fact'", fact_dim(), None),
-    ("OBJECTS_WITH_NO_DESCRIPTION",
-     db([table("T", [col("A")])]), "'T'",
-     db([table("T", [col("A")], description="Sales")]), None),
-    ("PERSPECTIVES_WITH_NO_OBJECTS",
-     db([table("T", [col("A")])], perspectives=[{"name": "P"}]), "P",
-     db([table("T", [col("A")])], perspectives=[{"name": "P", "tables": [{"name": "T"}]}]), None),
-    ("CALCULATION_GROUPS_WITH_NO_CALCULATION_ITEMS",
-     db([table("G", [col("Name", "string")], calculationGroup={"calculationItems": []})]), "'G'",
-     db([table("G", [col("Name", "string")], calculationGroup={
-         "calculationItems": [{"name": "YTD", "expression": "SELECTEDMEASURE()"}]})]), None),
-    ("PARTITION_NAME_SHOULD_MATCH_TABLE_NAME_FOR_SINGLE_PARTITION_TABLES",
-     db([table("T", [col("A")], partitions=[
-         {"name": "T-1234", "source": {"type": "m", "expression": "x"}}])]), "'T'",
-     db([table("T", [col("A")])]), None),
-    ("SPECIAL_CHARS_IN_OBJECT_NAMES",
-     db([table("A\tB", [col("A")])]), "A\tB", db([table("AB", [col("A")])]), None),
-    ("TRIM_OBJECT_NAMES",
-     db([table("T ", [col("A")])]), "T ", db([table("T", [col("A")])]), None),
-    ("OBJECTS_SHOULD_NOT_START_OR_END_WITH_A_SPACE",
-     db([table("T", [col("A")], [{**MEASURE, "name": " Total"}])]), "[ Total]",
-     db([table("T", [col("A")], [MEASURE])]), None),
-    ("FORMAT_FLAG_COLUMNS_AS_YES/NO_VALUE_STRINGS",
-     db([table("T", [col("IsActive")])]), "'T'[IsActive]",
-     db([table("T", [col("IsActive", isHidden=True)])]), None),
-    ("DATECOLUMN_FORMATSTRING",
-     db([table("T", [col("Order Date", "dateTime")])]), "'T'[Order Date]",
-     db([table("T", [col("Order Date", "dateTime", formatString="mm/dd/yyyy")])]), None),
-    ("MONTHCOLUMN_FORMATSTRING",
-     db([table("T", [col("Month Start", "dateTime")])]), "'T'[Month Start]",
-     db([table("T", [col("Month Start", "dateTime", formatString="MMMM yyyy")])]), None),
-    ("PROVIDE_FORMAT_STRING_FOR_MEASURES",
-     db([table("T", [col("A")], [{"name": "M", "expression": "1"}])]), "[M]",
-     db([table("T", [col("A")], [MEASURE])]), None),
-    ("NUMERIC_COLUMN_SUMMARIZE_BY",
-     db([table("T", [col("A")])]), "'T'[A]",
-     db([table("T", [col("A", summarizeBy="none")])]), None),
-    ("PERCENTAGE_FORMATTING",
-     db([table("T", [col("A")], [{**MEASURE, "formatString": "0%"}])]), "[Total]",
-     db([table("T", [col("A")], [{**MEASURE, "formatString": "#,0.0%;-#,0.0%;#,0.0%"}])]),
-     None),
-    ("INTEGER_FORMATTING",
-     db([table("T", [col("A")], [{**MEASURE, "formatString": "0"}])]), "[Total]",
-     db([table("T", [col("A")], [MEASURE])]), None),
-    ("RELATIONSHIP_COLUMNS_SHOULD_BE_OF_INTEGER_DATA_TYPE",
-     fact_dim(fact_column=col("Key", "string"), dim_column=col("Key", "string")), "'Fact'[Key]",
-     fact_dim(), None),
-    ("ADD_DATA_CATEGORY_FOR_COLUMNS",
-     db([table("T", [col("Country", "string")])]), "'T'[Country]",
-     db([table("T", [col("Country", "string", dataCategory="Country")])]), None),
-    ("HIDE_FOREIGN_KEYS",
-     fact_dim(), "'Fact'[Key]", fact_dim(fact_column=col("Key", isHidden=True)), None),
-    ("MARK_PRIMARY_KEYS",
-     fact_dim(), "'Dim'[Key]", fact_dim(dim_column=col("Key", isKey=True)), None),
-    ("FIRST_LETTER_OF_OBJECTS_MUST_BE_CAPITALIZED",
-     db([table("T", [col("A")], [{**MEASURE, "name": "total"}])]), "[total]",
-     db([table("T", [col("A")], [MEASURE])]), None),
-    ("MONTH_(AS_A_STRING)_MUST_BE_SORTED",
-     db([table("T", [col("Month Name", "string")])]), "'T'[Month Name]",
-     db([table("T", [col("Month Name", "string", sortByColumn="Month No"), col("Month No")])]),
-     None),
+    (
+        "SNOWFLAKE_SCHEMA_ARCHITECTURE",
+        db(
+            [table("A", [col("K")]), table("T", [col("K"), col("L")]), table("B", [col("L")])],
+            [rel("A", "K", "T", "K"), rel("T", "L", "B", "L")],
+        ),
+        "'T'",
+        db([table("A", [col("K")]), table("T", [col("K")])], [rel("A", "K", "T", "K")]),
+        None,
+    ),
+    (
+        "MODEL_SHOULD_HAVE_A_DATE_TABLE",
+        db([table("T", [col("A")])]),
+        "Model",
+        db([table("D", [col("Date", "dateTime", isKey=True)], dataCategory="Time")]),
+        None,
+    ),
+    (
+        "DATE/CALENDAR_TABLES_SHOULD_BE_MARKED_AS_A_DATE_TABLE",
+        db([table("Calendar", [col("Date", "dateTime")])]),
+        "'Calendar'",
+        db([table("Calendar", [col("Date", "dateTime", isKey=True)], dataCategory="Time")]),
+        None,
+    ),
+    (
+        "REMOVE_AUTO-DATE_TABLE",
+        db([calc_table("LocalDateTable_1", [col("Date", "dateTime")])]),
+        "'LocalDateTable_1'",
+        db([table("LocalDateTable_1", [col("Date", "dateTime")])]),
+        None,
+    ),
+    (
+        "AVOID_EXCESSIVE_BI-DIRECTIONAL_OR_MANY-TO-MANY_RELATIONSHIPS",
+        fact_dim(BOTH),
+        "Model",
+        fact_dim(),
+        None,
+    ),
+    (
+        "MODEL_USING_DIRECT_QUERY_AND_NO_AGGREGATIONS",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    partitions=[
+                        {
+                            "name": "T",
+                            "mode": "directQuery",
+                            "source": {"type": "m", "expression": "x"},
+                        }
+                    ],
+                )
+            ],
+            defaultPowerBIDataSourceVersion="powerBI_V3",
+        ),
+        "Model",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A", alternateOf={"summarization": "sum"})],
+                    partitions=[
+                        {
+                            "name": "T",
+                            "mode": "directQuery",
+                            "source": {"type": "m", "expression": "x"},
+                        }
+                    ],
+                )
+            ],
+            defaultPowerBIDataSourceVersion="powerBI_V3",
+        ),
+        None,
+    ),
+    (
+        "MINIMIZE_POWER_QUERY_TRANSFORMATIONS",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    partitions=[
+                        {
+                            "name": "P",
+                            "source": {"type": "m", "expression": 'Table.AddColumn(x, "a")'},
+                        }
+                    ],
+                )
+            ]
+        ),
+        "P",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    partitions=[
+                        {"name": "P", "source": {"type": "m", "expression": "let x = 1 in x"}}
+                    ],
+                )
+            ]
+        ),
+        None,
+    ),
+    (
+        "AVOID_USING_MANY-TO-MANY_RELATIONSHIPS_ON_TABLES_USED_FOR_DYNAMIC_ROW_LEVEL_SECURITY",
+        fact_dim(
+            MANY,
+            roles=[
+                {
+                    "name": "R",
+                    "tablePermissions": [{"name": "Fact", "filterExpression": "Fact[Key] = 1"}],
+                }
+            ],
+        ),
+        "'Fact'",
+        fact_dim(
+            roles=[
+                {
+                    "name": "R",
+                    "tablePermissions": [{"name": "Fact", "filterExpression": "Fact[Key] = 1"}],
+                }
+            ]
+        ),
+        None,
+    ),
+    (
+        "UNPIVOT_PIVOTED_(MONTH)_DATA",
+        db([table("T", [col(m) for m in MONTHS])]),
+        "'T'",
+        db([table("T", [col(m) for m in MONTHS[:5]])]),
+        None,
+    ),
+    (
+        "MANY-TO-MANY_RELATIONSHIPS_SHOULD_BE_SINGLE-DIRECTION",
+        fact_dim({**MANY, **BOTH}),
+        "'Fact'[Key] <--> 'Dim'[Key]",
+        fact_dim(MANY),
+        None,
+    ),
+    (
+        "REDUCE_USAGE_OF_CALCULATED_TABLES",
+        db([calc_table("C", [col("A")])]),
+        "'C'",
+        db([table("C", [col("A")])]),
+        None,
+    ),
+    (
+        "REMOVE_REDUNDANT_COLUMNS_IN_RELATED_TABLES",
+        db(
+            [
+                table("Fact", [col("Key"), col("Name", "string")]),
+                table("Dim", [col("Key"), col("Name", "string")]),
+            ],
+            [rel("Fact", "Key", "Dim", "Key")],
+        ),
+        "'Fact'[Name]",
+        db(
+            [
+                table("Fact", [col("Key"), col("Name", "string")]),
+                table("Dim", [col("Key"), col("Name", "string")]),
+            ]
+        ),
+        None,
+    ),
+    (
+        "REDUCE_NUMBER_OF_CALCULATED_COLUMNS",
+        db([table("T", [calc(f"C{i}") for i in range(6)])]),
+        "Model",
+        db([table("T", [calc(f"C{i}") for i in range(5)])]),
+        None,
+    ),
+    (
+        "CHECK_IF_BI-DIRECTIONAL_AND_MANY-TO-MANY_RELATIONSHIPS_ARE_VALID",
+        fact_dim(BOTH),
+        "'Fact'[Key] <--> 'Dim'[Key]",
+        fact_dim(),
+        None,
+    ),
+    (
+        "DATA_COLUMNS_MUST_HAVE_A_SOURCE_COLUMN",
+        db([table("T", [{"name": "A", "dataType": "int64"}])]),
+        "'T'[A]",
+        db([table("T", [col("A")])]),
+        None,
+    ),
+    (
+        "AVOID_STRUCTURED_DATA_SOURCES_WITH_PROVIDER_PARTITIONS",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    partitions=[
+                        {
+                            "name": "P",
+                            "source": {"type": "query", "query": "SELECT 1", "dataSource": "S"},
+                        }
+                    ],
+                )
+            ],
+            dataSources=[{"name": "S", "type": "structured"}],
+        ),
+        "P",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    partitions=[
+                        {
+                            "name": "P",
+                            "source": {"type": "query", "query": "SELECT 1", "dataSource": "S"},
+                        }
+                    ],
+                )
+            ],
+            dataSources=[{"name": "S", "type": "provider"}],
+        ),
+        None,
+    ),
+    (
+        "RELATIONSHIP_COLUMNS_SAME_DATA_TYPE",
+        fact_dim(dim_column=col("Key", "string")),
+        "'Fact'[Key] --> 'Dim'[Key]",
+        fact_dim(),
+        None,
+    ),
+    (
+        "AVOID_INVALID_NAME_CHARACTERS",
+        db([table("T", [col("A")], [{**MEASURE, "name": "To\x01tal"}])]),
+        "[To\x01tal]",
+        db([table("T", [col("A")], [MEASURE])]),
+        None,
+    ),
+    (
+        "AVOID_INVALID_DESCRIPTION_CHARACTERS",
+        db([table("T", [col("A", description="bad\x07")])]),
+        "'T'[A]",
+        db([table("T", [col("A", description="two\nlines")])]),
+        None,
+    ),
+    (
+        "SET_ISAVAILABLEINMDX_TO_TRUE_ON_NECESSARY_COLUMNS",
+        db([table("T", [col("N", isAvailableInMdx=False), col("M", "string", sortByColumn="N")])]),
+        "'T'[N]",
+        db([table("T", [col("N", isAvailableInMdx=False), col("M", "string")])]),
+        None,
+    ),
+    (
+        "FIX_REFERENTIAL_INTEGRITY_VIOLATIONS",
+        fact_dim({"annotations": [{"name": "Vertipaq_RIViolationInvalidRows", "value": "5"}]}),
+        "'Fact'[Key] --> 'Dim'[Key]",
+        fact_dim({"annotations": [{"name": "Vertipaq_RIViolationInvalidRows", "value": "0"}]}),
+        None,
+    ),
+    (
+        "REMOVE_DATA_SOURCES_NOT_REFERENCED_BY_ANY_PARTITIONS",
+        db([table("T", [col("A")])], dataSources=[{"name": "SqlServer", "type": "provider"}]),
+        "SqlServer",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    partitions=[
+                        {
+                            "name": "P",
+                            "source": {
+                                "type": "query",
+                                "query": "SELECT 1",
+                                "dataSource": "SqlServer",
+                            },
+                        }
+                    ],
+                )
+            ],
+            dataSources=[{"name": "SqlServer", "type": "provider"}],
+        ),
+        None,
+    ),
+    (
+        "REMOVE_ROLES_WITH_NO_MEMBERS",
+        db([table("T", [col("A")])], roles=[{"name": "R"}]),
+        "R",
+        db([table("T", [col("A")])], roles=[{"name": "R", "members": [{"memberName": "a@b.c"}]}]),
+        None,
+    ),
+    (
+        "ENSURE_TABLES_HAVE_RELATIONSHIPS",
+        db([table("Fact", [col("Key")]), table("Dim", [col("Key")])]),
+        "'Fact'",
+        fact_dim(),
+        None,
+    ),
+    (
+        "OBJECTS_WITH_NO_DESCRIPTION",
+        db([table("T", [col("A")])]),
+        "'T'",
+        db([table("T", [col("A")], description="Sales")]),
+        None,
+    ),
+    (
+        "PERSPECTIVES_WITH_NO_OBJECTS",
+        db([table("T", [col("A")])], perspectives=[{"name": "P"}]),
+        "P",
+        db([table("T", [col("A")])], perspectives=[{"name": "P", "tables": [{"name": "T"}]}]),
+        None,
+    ),
+    (
+        "CALCULATION_GROUPS_WITH_NO_CALCULATION_ITEMS",
+        db([table("G", [col("Name", "string")], calculationGroup={"calculationItems": []})]),
+        "'G'",
+        db(
+            [
+                table(
+                    "G",
+                    [col("Name", "string")],
+                    calculationGroup={
+                        "calculationItems": [{"name": "YTD", "expression": "SELECTEDMEASURE()"}]
+                    },
+                )
+            ]
+        ),
+        None,
+    ),
+    (
+        "PARTITION_NAME_SHOULD_MATCH_TABLE_NAME_FOR_SINGLE_PARTITION_TABLES",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    partitions=[{"name": "T-1234", "source": {"type": "m", "expression": "x"}}],
+                )
+            ]
+        ),
+        "'T'",
+        db([table("T", [col("A")])]),
+        None,
+    ),
+    (
+        "SPECIAL_CHARS_IN_OBJECT_NAMES",
+        db([table("A\tB", [col("A")])]),
+        "A\tB",
+        db([table("AB", [col("A")])]),
+        None,
+    ),
+    ("TRIM_OBJECT_NAMES", db([table("T ", [col("A")])]), "T ", db([table("T", [col("A")])]), None),
+    (
+        "OBJECTS_SHOULD_NOT_START_OR_END_WITH_A_SPACE",
+        db([table("T", [col("A")], [{**MEASURE, "name": " Total"}])]),
+        "[ Total]",
+        db([table("T", [col("A")], [MEASURE])]),
+        None,
+    ),
+    (
+        "FORMAT_FLAG_COLUMNS_AS_YES/NO_VALUE_STRINGS",
+        db([table("T", [col("IsActive")])]),
+        "'T'[IsActive]",
+        db([table("T", [col("IsActive", isHidden=True)])]),
+        None,
+    ),
+    (
+        "DATECOLUMN_FORMATSTRING",
+        db([table("T", [col("Order Date", "dateTime")])]),
+        "'T'[Order Date]",
+        db([table("T", [col("Order Date", "dateTime", formatString="mm/dd/yyyy")])]),
+        None,
+    ),
+    (
+        "MONTHCOLUMN_FORMATSTRING",
+        db([table("T", [col("Month Start", "dateTime")])]),
+        "'T'[Month Start]",
+        db([table("T", [col("Month Start", "dateTime", formatString="MMMM yyyy")])]),
+        None,
+    ),
+    (
+        "PROVIDE_FORMAT_STRING_FOR_MEASURES",
+        db([table("T", [col("A")], [{"name": "M", "expression": "1"}])]),
+        "[M]",
+        db([table("T", [col("A")], [MEASURE])]),
+        None,
+    ),
+    (
+        "NUMERIC_COLUMN_SUMMARIZE_BY",
+        db([table("T", [col("A")])]),
+        "'T'[A]",
+        db([table("T", [col("A", summarizeBy="none")])]),
+        None,
+    ),
+    (
+        "PERCENTAGE_FORMATTING",
+        db([table("T", [col("A")], [{**MEASURE, "formatString": "0%"}])]),
+        "[Total]",
+        db([table("T", [col("A")], [{**MEASURE, "formatString": "#,0.0%;-#,0.0%;#,0.0%"}])]),
+        None,
+    ),
+    (
+        "INTEGER_FORMATTING",
+        db([table("T", [col("A")], [{**MEASURE, "formatString": "0"}])]),
+        "[Total]",
+        db([table("T", [col("A")], [MEASURE])]),
+        None,
+    ),
+    (
+        "RELATIONSHIP_COLUMNS_SHOULD_BE_OF_INTEGER_DATA_TYPE",
+        fact_dim(fact_column=col("Key", "string"), dim_column=col("Key", "string")),
+        "'Fact'[Key]",
+        fact_dim(),
+        None,
+    ),
+    (
+        "ADD_DATA_CATEGORY_FOR_COLUMNS",
+        db([table("T", [col("Country", "string")])]),
+        "'T'[Country]",
+        db([table("T", [col("Country", "string", dataCategory="Country")])]),
+        None,
+    ),
+    (
+        "HIDE_FOREIGN_KEYS",
+        fact_dim(),
+        "'Fact'[Key]",
+        fact_dim(fact_column=col("Key", isHidden=True)),
+        None,
+    ),
+    (
+        "MARK_PRIMARY_KEYS",
+        fact_dim(),
+        "'Dim'[Key]",
+        fact_dim(dim_column=col("Key", isKey=True)),
+        None,
+    ),
+    (
+        "FIRST_LETTER_OF_OBJECTS_MUST_BE_CAPITALIZED",
+        db([table("T", [col("A")], [{**MEASURE, "name": "total"}])]),
+        "[total]",
+        db([table("T", [col("A")], [MEASURE])]),
+        None,
+    ),
+    (
+        "MONTH_(AS_A_STRING)_MUST_BE_SORTED",
+        db([table("T", [col("Month Name", "string")])]),
+        "'T'[Month Name]",
+        db([table("T", [col("Month Name", "string", sortByColumn="Month No"), col("Month No")])]),
+        None,
+    ),
 ]
 
 STATISTICS = {"rows": (ROWS, FEW_ROWS), "cardinality": (CARDINALITY, LOW_CARDINALITY)}
@@ -324,87 +668,169 @@ INACTIVE = "'Fact'[Key] --> 'Dim'[Key]"
 
 
 def calc_group(item_expression):
-    return db([{
-        "name": "Group",
-        "columns": [col("Name", "string")],
-        "calculationGroup": {
-            "calculationItems": [{"name": "Half", "expression": item_expression}]
-        },
-    }])
+    return db(
+        [
+            {
+                "name": "Group",
+                "columns": [col("Name", "string")],
+                "calculationGroup": {
+                    "calculationItems": [{"name": "Half", "expression": item_expression}]
+                },
+            }
+        ]
+    )
 
 
 # Each DAX rule: (rule ID, a model where it fires, the object, a model where it does not).
 # Regexes run on the text, as in Tabular Editor; references never count code in comments or
 # strings, and an unqualified [X] counts when model_dependencies resolves it.
 DAX_CASES = [
-    ("REDUCE_USAGE_OF_CALCULATED_COLUMNS_THAT_USE_THE_RELATED_FUNCTION",
-     db([table("T", [col("A"), calc("C", expression="related ( D[X] )")])]), "'T'[C]",
-     db([table("T", [col("A"), calc("C", expression="T[A] * 2")])])),
-    ("LIMIT_ROW_LEVEL_SECURITY_(RLS)_LOGIC",
-     with_measures(roles=[role("T", 'UPPER ( T[A] ) = "X"')]), "'T'",
-     with_measures(roles=[role("T", "T[A] = 1")])),
-    ("MEASURES_USING_TIME_INTELLIGENCE_AND_MODEL_IS_USING_DIRECT_QUERY",
-     db([table("T", [col("A")], [measure("M", "TOTALYTD ( SUM ( T[A] ), T[A] )")],
-               partitions=DIRECT_QUERY)]), "[M]",
-     db([table("T", [col("A")], [measure("M", "TOTALYTD ( SUM ( T[A] ), T[A] )")])])),
-    ("CHECK_IF_DYNAMIC_ROW_LEVEL_SECURITY_(RLS)_IS_NECESSARY",
-     with_measures(roles=[role("T", "T[A] = userprincipalname()")]), "T",
-     with_measures(roles=[role("T", "T[A] = 1")])),
-    ("DAX_COLUMNS_FULLY_QUALIFIED",
-     with_measures(measure("M", "SUMX ( T, [A] )")), "[M]",
-     with_measures(measure("M", "SUMX ( T, T[A] ) // or [A]"))),  # a comment never counts
-    ("DAX_MEASURES_UNQUALIFIED",
-     m1_and("T[M1] + 1"), "[M2]",
-     m1_and('[M1] + LEN ( "T[M1]" )')),  # nor does a string
-    ("AVOID_DUPLICATE_MEASURES",
-     with_measures(measure("M1", "SUM(T[A])"), measure("M2", "SUM ( T[A] )")), "[M1]",
-     with_measures(measure("M1", "SUM ( T[A] )"), measure("M2", "SUM ( T[B] )"))),
-    ("USE_THE_TREATAS_FUNCTION_INSTEAD_OF_INTERSECT",
-     m1_and("COUNTROWS ( INTERSECT ( VALUES ( T[A] ), VALUES ( T[B] ) ) )"), "[M2]",
-     m1_and("CALCULATE ( [M1], TREATAS ( VALUES ( T[A] ), T[B] ) )")),
-    ("USE_THE_DIVIDE_FUNCTION_FOR_DIVISION",
-     m1_and("[M1] / 2"), "[M2]",
-     m1_and("DIVIDE ( [M1], 2 ) // half")),
-    ("AVOID_USING_THE_IFERROR_FUNCTION",
-     m1_and("IFERROR ( [M1], 0 )"), "[M2]",
-     m1_and("COALESCE ( [M1], 0 )")),
-    ("MEASURES_SHOULD_NOT_BE_DIRECT_REFERENCES_OF_OTHER_MEASURES",
-     m1_and("[M1]"), "[M2]",
-     m1_and("[M1] + 1")),
-    ("FILTER_COLUMN_VALUES",
-     m1_and("CALCULATE ( [M1], FILTER ( T, T[A] = 1 ) )"), "[M2]",
-     m1_and("CALCULATE ( [M1], T[A] = 1 )")),
-    ("FILTER_MEASURE_VALUES_BY_COLUMNS",
-     m1_and("CALCULATE ( [M1], FILTER ( T, [M1] > 1 ) )"), "[M2]",
-     m1_and("CALCULATE ( [M1], FILTER ( T, T[A] > 1 ) )")),
-    ("INACTIVE_RELATIONSHIPS_THAT_ARE_NEVER_ACTIVATED",
-     fact_dim({"isActive": False}), INACTIVE,
-     db([table("Fact", [col("Key")], [measure("M", USE_REL)]), table("Dim", [col("Key")])],
-        [rel("Fact", "Key", "Dim", "Key", isActive=False)])),
-    ("AVOID_USING_'1-(X/Y)'_SYNTAX",
-     m1_and("1 - SUM ( T[A] ) / SUM ( T[B] )"), "[M2]",
-     m1_and("DIVIDE ( SUM ( T[B] ) - SUM ( T[A] ), SUM ( T[B] ) )")),
-    ("EVALUATEANDLOG_SHOULD_NOT_BE_USED_IN_PRODUCTION_MODELS",
-     m1_and("EVALUATEANDLOG ( [M1] )"), "[M2]",
-     m1_and("[M1] + 0")),
-    ("EXPRESSION_RELIANT_OBJECTS_MUST_HAVE_AN_EXPRESSION",
-     m1_and("  "), "[M2]",
-     m1_and("[M1] + 0")),
-    ("AVOID_THE_USERELATIONSHIP_FUNCTION_AND_RLS_AGAINST_THE_SAME_TABLE",
-     db([table("Fact", [col("Key")], [measure("M", USE_REL)]), table("Dim", [col("Key")])],
-        [rel("Fact", "Key", "Dim", "Key", isActive=False)], roles=[role("Dim", "Dim[Key] > 0")]),
-     "'Dim'",
-     db([table("Fact", [col("Key")], [measure("M", USE_REL)]), table("Dim", [col("Key")])],
-        [rel("Fact", "Key", "Dim", "Key", isActive=False)], roles=[role("Fact", "Fact[Key] > 0")])),
-    ("UNNECESSARY_COLUMNS",
-     with_measures(measure("M", "1 // T[A]"), columns=[col("A", isHidden=True)]), "'T'[A]",
-     db([table("T", [col("A", isHidden=True), calc("C", expression="[A] * 2")])])),  # unqualified
-    ("UNNECESSARY_MEASURES",
-     with_measures(measure("H", "1", isHidden=True), measure("M", 'LEN ( "[H]" )')), "[H]",
-     with_measures(measure("H", "1", isHidden=True), measure("M", "[H] + 1"))),
-    ("HIDE_FACT_TABLE_COLUMNS",
-     with_measures(measure("M", "sum ( 'T'[A] )")), "'T'[A]",
-     with_measures(measure("M", "1 // SUM ( T[A] )"))),
+    (
+        "REDUCE_USAGE_OF_CALCULATED_COLUMNS_THAT_USE_THE_RELATED_FUNCTION",
+        db([table("T", [col("A"), calc("C", expression="related ( D[X] )")])]),
+        "'T'[C]",
+        db([table("T", [col("A"), calc("C", expression="T[A] * 2")])]),
+    ),
+    (
+        "LIMIT_ROW_LEVEL_SECURITY_(RLS)_LOGIC",
+        with_measures(roles=[role("T", 'UPPER ( T[A] ) = "X"')]),
+        "'T'",
+        with_measures(roles=[role("T", "T[A] = 1")]),
+    ),
+    (
+        "MEASURES_USING_TIME_INTELLIGENCE_AND_MODEL_IS_USING_DIRECT_QUERY",
+        db(
+            [
+                table(
+                    "T",
+                    [col("A")],
+                    [measure("M", "TOTALYTD ( SUM ( T[A] ), T[A] )")],
+                    partitions=DIRECT_QUERY,
+                )
+            ]
+        ),
+        "[M]",
+        db([table("T", [col("A")], [measure("M", "TOTALYTD ( SUM ( T[A] ), T[A] )")])]),
+    ),
+    (
+        "CHECK_IF_DYNAMIC_ROW_LEVEL_SECURITY_(RLS)_IS_NECESSARY",
+        with_measures(roles=[role("T", "T[A] = userprincipalname()")]),
+        "T",
+        with_measures(roles=[role("T", "T[A] = 1")]),
+    ),
+    (
+        "DAX_COLUMNS_FULLY_QUALIFIED",
+        with_measures(measure("M", "SUMX ( T, [A] )")),
+        "[M]",
+        with_measures(measure("M", "SUMX ( T, T[A] ) // or [A]")),
+    ),  # a comment never counts
+    (
+        "DAX_MEASURES_UNQUALIFIED",
+        m1_and("T[M1] + 1"),
+        "[M2]",
+        m1_and('[M1] + LEN ( "T[M1]" )'),
+    ),  # nor does a string
+    (
+        "AVOID_DUPLICATE_MEASURES",
+        with_measures(measure("M1", "SUM(T[A])"), measure("M2", "SUM ( T[A] )")),
+        "[M1]",
+        with_measures(measure("M1", "SUM ( T[A] )"), measure("M2", "SUM ( T[B] )")),
+    ),
+    (
+        "USE_THE_TREATAS_FUNCTION_INSTEAD_OF_INTERSECT",
+        m1_and("COUNTROWS ( INTERSECT ( VALUES ( T[A] ), VALUES ( T[B] ) ) )"),
+        "[M2]",
+        m1_and("CALCULATE ( [M1], TREATAS ( VALUES ( T[A] ), T[B] ) )"),
+    ),
+    (
+        "USE_THE_DIVIDE_FUNCTION_FOR_DIVISION",
+        m1_and("[M1] / 2"),
+        "[M2]",
+        m1_and("DIVIDE ( [M1], 2 ) // half"),
+    ),
+    (
+        "AVOID_USING_THE_IFERROR_FUNCTION",
+        m1_and("IFERROR ( [M1], 0 )"),
+        "[M2]",
+        m1_and("COALESCE ( [M1], 0 )"),
+    ),
+    (
+        "MEASURES_SHOULD_NOT_BE_DIRECT_REFERENCES_OF_OTHER_MEASURES",
+        m1_and("[M1]"),
+        "[M2]",
+        m1_and("[M1] + 1"),
+    ),
+    (
+        "FILTER_COLUMN_VALUES",
+        m1_and("CALCULATE ( [M1], FILTER ( T, T[A] = 1 ) )"),
+        "[M2]",
+        m1_and("CALCULATE ( [M1], T[A] = 1 )"),
+    ),
+    (
+        "FILTER_MEASURE_VALUES_BY_COLUMNS",
+        m1_and("CALCULATE ( [M1], FILTER ( T, [M1] > 1 ) )"),
+        "[M2]",
+        m1_and("CALCULATE ( [M1], FILTER ( T, T[A] > 1 ) )"),
+    ),
+    (
+        "INACTIVE_RELATIONSHIPS_THAT_ARE_NEVER_ACTIVATED",
+        fact_dim({"isActive": False}),
+        INACTIVE,
+        db(
+            [table("Fact", [col("Key")], [measure("M", USE_REL)]), table("Dim", [col("Key")])],
+            [rel("Fact", "Key", "Dim", "Key", isActive=False)],
+        ),
+    ),
+    (
+        "AVOID_USING_'1-(X/Y)'_SYNTAX",
+        m1_and("1 - SUM ( T[A] ) / SUM ( T[B] )"),
+        "[M2]",
+        m1_and("DIVIDE ( SUM ( T[B] ) - SUM ( T[A] ), SUM ( T[B] ) )"),
+    ),
+    (
+        "EVALUATEANDLOG_SHOULD_NOT_BE_USED_IN_PRODUCTION_MODELS",
+        m1_and("EVALUATEANDLOG ( [M1] )"),
+        "[M2]",
+        m1_and("[M1] + 0"),
+    ),
+    (
+        "EXPRESSION_RELIANT_OBJECTS_MUST_HAVE_AN_EXPRESSION",
+        m1_and("  "),
+        "[M2]",
+        m1_and("[M1] + 0"),
+    ),
+    (
+        "AVOID_THE_USERELATIONSHIP_FUNCTION_AND_RLS_AGAINST_THE_SAME_TABLE",
+        db(
+            [table("Fact", [col("Key")], [measure("M", USE_REL)]), table("Dim", [col("Key")])],
+            [rel("Fact", "Key", "Dim", "Key", isActive=False)],
+            roles=[role("Dim", "Dim[Key] > 0")],
+        ),
+        "'Dim'",
+        db(
+            [table("Fact", [col("Key")], [measure("M", USE_REL)]), table("Dim", [col("Key")])],
+            [rel("Fact", "Key", "Dim", "Key", isActive=False)],
+            roles=[role("Fact", "Fact[Key] > 0")],
+        ),
+    ),
+    (
+        "UNNECESSARY_COLUMNS",
+        with_measures(measure("M", "1 // T[A]"), columns=[col("A", isHidden=True)]),
+        "'T'[A]",
+        db([table("T", [col("A", isHidden=True), calc("C", expression="[A] * 2")])]),
+    ),  # unqualified
+    (
+        "UNNECESSARY_MEASURES",
+        with_measures(measure("H", "1", isHidden=True), measure("M", 'LEN ( "[H]" )')),
+        "[H]",
+        with_measures(measure("H", "1", isHidden=True), measure("M", "[H] + 1")),
+    ),
+    (
+        "HIDE_FACT_TABLE_COLUMNS",
+        with_measures(measure("M", "sum ( 'T'[A] )")),
+        "'T'[A]",
+        with_measures(measure("M", "1 // SUM ( T[A] )")),
+    ),
 ]
 
 
@@ -670,8 +1096,10 @@ def test_only_rules_needing_statistics_are_not_checked():
 
 def test_a_rule_without_a_check_is_not_checked(tmp_path):
     rules_file = tmp_path / "rules.json"
-    rules_file.write_text(json.dumps([{"ID": "CUSTOM_X", "Name": "X", "Scope": "Model",
-                                       "Expression": "1=1"}]), encoding="utf-8")
+    rules_file.write_text(
+        json.dumps([{"ID": "CUSTOM_X", "Name": "X", "Scope": "Model", "Expression": "1=1"}]),
+        encoding="utf-8",
+    )
     _, not_checked = run_bpa(parse_model(BIM), rules_path=rules_file)
     assert not_checked == [("CUSTOM_X", bpa.NOT_OFFLINE)]
 
@@ -727,18 +1155,30 @@ def test_sample_model_matches_tabular_editor():
     assert ("Column", "'Sales'[Date Key]", "[Formatting] Hide foreign keys") not in found  # hidden
     assert ("Role", "Nordics", "[Maintenance] Remove roles with no members") in found
     assert ("Model", "Model", "[Performance] Model should have a date table") in found
-    assert ("Table (Import)", "'Sales'",
-            "[Naming Conventions] Partition name should match table name for single partition "
-            "tables") in found
-    assert ("Table (DQ over AS)", "'Dates'",
-            "[Naming Conventions] Partition name should match table name for single partition "
-            "tables") not in found
+    assert (
+        "Table (Import)",
+        "'Sales'",
+        "[Naming Conventions] Partition name should match table name for single partition "
+        "tables",
+    ) in found
+    assert (
+        "Table (DQ over AS)",
+        "'Dates'",
+        "[Naming Conventions] Partition name should match table name for single partition "
+        "tables",
+    ) not in found
     assert all(v.category and v.severity for v in violations)
     # The DAX rules, checked by hand against the rule expressions
-    assert ("Measure", "[Dynamic]",
-            "[DAX Expressions] Measures should not be direct references of other measures") in found
-    assert ("Relationship", "'Sales'[Amount] <--> 'Dates'[Year Number]",
-            "[DAX Expressions] Inactive relationships that are never activated") in found
+    assert (
+        "Measure",
+        "[Dynamic]",
+        "[DAX Expressions] Measures should not be direct references of other measures",
+    ) in found
+    assert (
+        "Relationship",
+        "'Sales'[Amount] <--> 'Dates'[Year Number]",
+        "[DAX Expressions] Inactive relationships that are never activated",
+    ) in found
     assert ("Column", "'Sales'[Amount]", "[Formatting] Hide fact table columns") in found
 
 
@@ -845,8 +1285,9 @@ def test_tmdl_carries_annotations_and_bpa_properties():
 
 
 def test_not_checked_rows_name_the_rule_and_reason():
-    rows = not_checked_rows([("LARGE_TABLES_SHOULD_BE_PARTITIONED", NEEDS_STATISTICS),
-                             ("CUSTOM_X", "why")])
+    rows = not_checked_rows(
+        [("LARGE_TABLES_SHOULD_BE_PARTITIONED", NEEDS_STATISTICS), ("CUSTOM_X", "why")]
+    )
     rule = rule_by_id("LARGE_TABLES_SHOULD_BE_PARTITIONED")
     assert rows[0] == [rule.severity, rule.category, rule.name, "Not checked", NEEDS_STATISTICS]
     assert rows[1] == ["", "", "CUSTOM_X", "Not checked", "why"]
@@ -908,7 +1349,9 @@ def test_a_run_never_starts_tabular_editor_or_scans_for_desktop(tmp_path, monkey
     assert result.ok, result.message
     assert result.files["tsv"].is_file()
     # The sample report warns about itself (an unbound field, a broken button) - nothing more
-    assert not any("Tabular Editor" in line or "Desktop" in line for line in result.logs.splitlines())
+    assert not any(
+        "Tabular Editor" in line or "Desktop" in line for line in result.logs.splitlines()
+    )
     documentation = result.documentation
     assert documentation.bpa_violations
     assert {reason for _, reason in documentation.bpa_not_checked} == {NEEDS_STATISTICS}

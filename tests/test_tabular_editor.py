@@ -22,7 +22,9 @@ from .test_semantic_model import BIM
 
 # Runs the real Tabular Editor 2 (slow); leave these out with: pytest -m "not tabular_editor"
 def _needs_tabular_editor(test):
-    test = pytest.mark.skipif(find_tabular_editor() is None, reason="Tabular Editor 2 not installed")(test)
+    test = pytest.mark.skipif(
+        find_tabular_editor() is None, reason="Tabular Editor 2 not installed"
+    )(test)
     return pytest.mark.tabular_editor(test)
 
 

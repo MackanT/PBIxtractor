@@ -238,11 +238,11 @@ def _model_section(documentation: Documentation) -> dict:
                         "distinct_values": getattr(
                             column_stats.get((table.name, c.name)), "distinct_values", None
                         ),
-                        "size_bytes": getattr(
-                            column_stats.get((table.name, c.name)), "total_size", None
-                        )
-                        if stats and stats.has_sizes
-                        else None,
+                        "size_bytes": (
+                            getattr(column_stats.get((table.name, c.name)), "total_size", None)
+                            if stats and stats.has_sizes
+                            else None
+                        ),
                     }
                     for c in table.columns
                 ],
@@ -449,7 +449,10 @@ def _lineage_section(documentation: Documentation, dependencies: list[dict]) -> 
         return field_node(table, name)
 
     for dependency in dependencies:
-        if not dependency["exact"] or dependency["source_type"] in ("TablePermission", "CalculationItem"):
+        if not dependency["exact"] or dependency["source_type"] in (
+            "TablePermission",
+            "CalculationItem",
+        ):
             continue  # text-matched refs may be unresolved; RLS and calc items have no node yet
         source_id = ref_node(dependency["source"], dependency["source_type"])
         target_id = ref_node(dependency["target"], dependency["target_type"])

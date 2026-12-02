@@ -222,9 +222,7 @@ def validate_rule(rule: Any, builtins: Optional[Iterable[str]] = None) -> list[s
 
 def _to_rule(rule: dict) -> CustomRule:
     def conditions(key: str) -> tuple[Condition, ...]:
-        return tuple(
-            Condition(c["property"], c["op"], c.get("value")) for c in rule.get(key) or []
-        )
+        return tuple(Condition(c["property"], c["op"], c.get("value")) for c in rule.get(key) or [])
 
     return CustomRule(
         id=rule["id"],
@@ -253,6 +251,7 @@ def rule_from_dict(rule: dict, builtins: Optional[Iterable[str]] = None) -> Cust
 
 def rule_to_dict(rule: CustomRule) -> dict:
     """The rule as a mapping in the file's key order (optional keys left out when empty)."""
+
     def conditions(items: tuple[Condition, ...]) -> list[dict]:
         out = []
         for c in items:
@@ -262,8 +261,12 @@ def rule_to_dict(rule: CustomRule) -> dict:
             out.append(item)
         return out
 
-    data: dict[str, Any] = {"id": rule.id, "name": rule.name, "category": rule.category,
-                            "severity": rule.severity}
+    data: dict[str, Any] = {
+        "id": rule.id,
+        "name": rule.name,
+        "category": rule.category,
+        "severity": rule.severity,
+    }
     if rule.description:
         data["description"] = rule.description
     data["scope"] = rule.scope

@@ -97,8 +97,16 @@ def test_parse_tsv_object_name_with_dotted_table_names(name, expected):
     [
         ("//// Sum of sales ////\nSUM(Sales[Amount])", "Sum of sales", "\nSUM(Sales[Amount])"),
         # inside the DAX (seen in real models): only the comment is removed
-        ("VAR y =\n    //// Year ////\n    SELECTEDVALUE(D[Y])", "Year", "VAR y =\n    \n    SELECTEDVALUE(D[Y])"),
-        ("SUM(Sales[Amt]) //// note", "", "SUM(Sales[Amt]) //// note"),  # one tag: not a description
+        (
+            "VAR y =\n    //// Year ////\n    SELECTEDVALUE(D[Y])",
+            "Year",
+            "VAR y =\n    \n    SELECTEDVALUE(D[Y])",
+        ),
+        (
+            "SUM(Sales[Amt]) //// note",
+            "",
+            "SUM(Sales[Amt]) //// note",
+        ),  # one tag: not a description
         ("VAR x = 1\n//////////////\nRETURN x", "", "VAR x = 1\n//////////////\nRETURN x"),
         ("SUM(x)", "", "SUM(x)"),
     ],
@@ -132,7 +140,9 @@ def _plain(segments, formats):
 
 
 def test_highlight_dax_keeps_names_that_look_like_placeholders():
-    formats = {k: k for k in ("comment", "quote", "var", "varname", "measure", "function", "return")}
+    formats = {
+        k: k for k in ("comment", "quote", "var", "varname", "measure", "function", "return")
+    }
     formats["para"] = [f"para{i}" for i in range(15)]
     text = _plain(highlight_dax("VAR YYY = 1 RETURN YYY + XXX && AAA || ZZZ", formats, []), formats)
     assert "YYY" in text and "XXX" in text and "AAA" in text and "ZZZ" in text
@@ -142,7 +152,9 @@ def test_highlight_dax_keeps_names_that_look_like_placeholders():
 
 def test_highlight_dax_keeps_leading_spaces():
     """D28: a line's indent stays as it is; inner spacing is per token as before."""
-    formats = {k: k for k in ("comment", "quote", "var", "varname", "measure", "function", "return")}
+    formats = {
+        k: k for k in ("comment", "quote", "var", "varname", "measure", "function", "return")
+    }
     formats["para"] = [f"para{i}" for i in range(15)]
     dax = 'SUM (\n    Sales[Amount]\n)\n        // note\nVAR  x =  "a\n  b"'
     segments = highlight_dax(dax, formats, ["SUM"])
@@ -155,7 +167,9 @@ def test_highlight_dax_keeps_leading_spaces():
 
 
 def test_highlight_dax_survives_deep_nesting_and_a_trailing_var():
-    formats = {k: k for k in ("comment", "quote", "var", "varname", "measure", "function", "return")}
+    formats = {
+        k: k for k in ("comment", "quote", "var", "varname", "measure", "function", "return")
+    }
     formats["para"] = [f"para{i}" for i in range(15)]
     deep = "(" * 20 + "[M]" + ")" * 20
     assert "M" in _plain(highlight_dax(deep, formats, []), formats)
@@ -377,7 +391,9 @@ def test_bookmark_filter_and_slicer_state():
                 "Sales",
                 visuals=[
                     VisualDefinition(
-                        "slc1", "slicer", objects=_slicer_objects(_in_filter("Dates", "Year", "2023L"))
+                        "slc1",
+                        "slicer",
+                        objects=_slicer_objects(_in_filter("Dates", "Year", "2023L")),
                     )
                 ],
                 filters=[warehouse],
@@ -392,8 +408,13 @@ def test_bookmark_filter_and_slicer_state():
                 # the saved page filter again, and a pane card without a condition (left out)
                 "filters": {"byExpr": [warehouse, {"name": "f", "type": "Categorical"}]},
                 "visualContainers": {
-                    "slc1": {"singleVisual": {"objects": {"merge": _slicer_objects(
-                        _in_filter("Dates", "Year", "2024L"))}}},
+                    "slc1": {
+                        "singleVisual": {
+                            "objects": {
+                                "merge": _slicer_objects(_in_filter("Dates", "Year", "2024L"))
+                            }
+                        }
+                    },
                     "gone1": {"filters": {"byExpr": [_in_filter("Sales", "Channel", "'Web'")]}},
                 },
             }
@@ -401,10 +422,22 @@ def test_bookmark_filter_and_slicer_state():
     }
     report.bookmark_details = [
         _bookmark({"name": "B1", "displayName": "Year 2024", "explorationState": state}),
-        _bookmark({"name": "B2", "displayName": "No data", "explorationState": state,
-                   "options": {"suppressData": True}}),
-        _bookmark({"name": "B3", "displayName": "Slicer only", "explorationState": state,
-                   "options": {"targetVisualNames": ["slc1"]}}),
+        _bookmark(
+            {
+                "name": "B2",
+                "displayName": "No data",
+                "explorationState": state,
+                "options": {"suppressData": True},
+            }
+        ),
+        _bookmark(
+            {
+                "name": "B3",
+                "displayName": "Slicer only",
+                "explorationState": state,
+                "options": {"targetVisualNames": ["slc1"]},
+            }
+        ),
     ]
     report_info = pd.DataFrame(columns=REPORT_COLUMNS)
 

@@ -106,8 +106,13 @@ class FakeApp:
     def acquire_token_interactive(self, scopes, prompt=None, login_hint=None, timeout=None, **kw):
         cloud = self.cloud
         cloud.interactive.append(
-            {"tenant": self.tenant, "prompt": prompt, "login_hint": login_hint, "timeout": timeout,
-             "scopes": list(scopes)}
+            {
+                "tenant": self.tenant,
+                "prompt": prompt,
+                "login_hint": login_hint,
+                "timeout": timeout,
+                "scopes": list(scopes),
+            }
         )
         cloud.during.append(azure_auth.sign_in_in_progress())
         time.sleep(cloud.interactive_delay)
@@ -126,13 +131,15 @@ class FakeApp:
         cloud.signed_in.add(key)
         cloud.silent_errors.pop(tenant, None)  # e.g. the tenant's MFA is now done
         result = cloud.token(key, tenant, scopes)
-        self.token_cache.add({
-            "client_id": azure_auth.CLIENT_ID,
-            "scope": list(scopes),
-            "token_endpoint": f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
-            "response": dict(result, refresh_token=f"rt-{key}", id_token="fake.id.token"),
-            "grant_type": "authorization_code",
-        })
+        self.token_cache.add(
+            {
+                "client_id": azure_auth.CLIENT_ID,
+                "scope": list(scopes),
+                "token_endpoint": f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+                "response": dict(result, refresh_token=f"rt-{key}", id_token="fake.id.token"),
+                "grant_type": "authorization_code",
+            }
+        )
         return result
 
     def acquire_token_silent_with_error(self, scopes, account, claims_challenge=None, **kw):
@@ -163,7 +170,9 @@ def real_default_credential_restored(monkeypatch, no_real_sign_in):
 @pytest.fixture
 def cloud(monkeypatch):
     fake = FakeCloud()
-    monkeypatch.setattr(azure_auth, "_new_app", lambda authority, cache: FakeApp(fake, authority, cache))
+    monkeypatch.setattr(
+        azure_auth, "_new_app", lambda authority, cache: FakeApp(fake, authority, cache)
+    )
     monkeypatch.setattr(azure_auth, "_list_tenants", fake.list_tenants)
     return fake
 
@@ -188,16 +197,21 @@ def _by_tenant(tenant_id) -> Account:
 
 
 def _entry(home_account_id, tenant_id) -> Account:
-    return next(a for a in azure_auth.accounts()
-                if a.home_account_id == home_account_id and a.tenant_id == tenant_id)
+    return next(
+        a
+        for a in azure_auth.accounts()
+        if a.home_account_id == home_account_id and a.tenant_id == tenant_id
+    )
 
 
 def _token_records(home_account_id) -> list[int]:
     """How many account, refresh, access and ID token records the user has in the token cache."""
     cache = azure_auth._token_cache()[0]
     kinds = cache.CredentialType
-    return [len(list(cache.search(kind, query={"home_account_id": home_account_id})))
-            for kind in (kinds.ACCOUNT, kinds.REFRESH_TOKEN, kinds.ACCESS_TOKEN, kinds.ID_TOKEN)]
+    return [
+        len(list(cache.search(kind, query={"home_account_id": home_account_id})))
+        for kind in (kinds.ACCOUNT, kinds.REFRESH_TOKEN, kinds.ACCESS_TOKEN, kinds.ID_TOKEN)
+    ]
 
 
 class HeldAccountList:
@@ -282,8 +296,11 @@ def test_no_azure_cli_in_the_chain(monkeypatch, cloud, marcus):
 def test_a_service_principal_still_comes_first(monkeypatch, cloud):
     from azure.identity import EnvironmentCredential
 
-    for name, value in (("AZURE_CLIENT_ID", "x"), ("AZURE_CLIENT_SECRET", "y"),
-                        ("AZURE_TENANT_ID", CONTOSO)):
+    for name, value in (
+        ("AZURE_CLIENT_ID", "x"),
+        ("AZURE_CLIENT_SECRET", "y"),
+        ("AZURE_TENANT_ID", CONTOSO),
+    ):
         monkeypatch.setenv(name, value)
     assert isinstance(real_get_credential(), EnvironmentCredential)
     assert isinstance(real_default_credential(FABRIKAM), EnvironmentCredential)
@@ -291,8 +308,11 @@ def test_a_service_principal_still_comes_first(monkeypatch, cloud):
 
 
 def test_get_credential_keeps_one_service_principal_default_credential_does_not(monkeypatch):
-    for name, value in (("AZURE_CLIENT_ID", "x"), ("AZURE_CLIENT_SECRET", "kept"),
-                        ("AZURE_TENANT_ID", CONTOSO)):
+    for name, value in (
+        ("AZURE_CLIENT_ID", "x"),
+        ("AZURE_CLIENT_SECRET", "kept"),
+        ("AZURE_TENANT_ID", CONTOSO),
+    ):
         monkeypatch.setenv(name, value)
     shared = real_get_credential()
     assert real_get_credential() is shared  # its token cache is reused (no new token per client)
@@ -317,8 +337,11 @@ def test_get_credential_goes_through_default_credential(monkeypatch):
     assert made == [FABRIKAM]  # a replaced default_credential is what get_credential returns
     assert real_get_credential() is not first  # accounts: one per call (bound when made)
 
-    for name, value in (("AZURE_CLIENT_ID", "x"), ("AZURE_CLIENT_SECRET", "y"),
-                        ("AZURE_TENANT_ID", CONTOSO)):
+    for name, value in (
+        ("AZURE_CLIENT_ID", "x"),
+        ("AZURE_CLIENT_SECRET", "y"),
+        ("AZURE_TENANT_ID", CONTOSO),
+    ):
         monkeypatch.setenv(name, value)
     shared = real_get_credential()
     assert real_get_credential() is shared and real_get_credential(FABRIKAM) is shared
@@ -333,8 +356,13 @@ def test_adding_an_account_lists_every_tenant_and_makes_home_active(cloud, marcu
     # The browser asks for Fabric (a tenant may block Azure management); the management token
     # for the tenant listing comes silently from the cache
     assert cloud.interactive == [
-        {"tenant": "organizations", "prompt": "select_account", "login_hint": None,
-         "timeout": azure_auth.LOGIN_TIMEOUT, "scopes": [FABRIC_SCOPE]}
+        {
+            "tenant": "organizations",
+            "prompt": "select_account",
+            "login_hint": None,
+            "timeout": azure_auth.LOGIN_TIMEOUT,
+            "scopes": [FABRIC_SCOPE],
+        }
     ]
     assert cloud.silent == [{"tenant": "organizations", "scopes": [ARM_SCOPE]}]
     assert [a.label for a in added] == [
@@ -351,7 +379,11 @@ def test_adding_an_account_lists_every_tenant_and_makes_home_active(cloud, marcu
     stored = json.loads((azure_auth.AUTH_DIR / "accounts.json").read_text(encoding="utf-8"))
     assert stored["active"] == added[0].key
     assert {key for entry in stored["accounts"] for key in entry} == {
-        "username", "home_account_id", "tenant_id", "tenant_name", "home"
+        "username",
+        "home_account_id",
+        "tenant_id",
+        "tenant_name",
+        "home",
     }  # no tokens in the account list
     assert "|" not in json.dumps(stored["accounts"])  # (the fake's tokens contain "|")
 
@@ -414,9 +446,11 @@ def test_when_tenants_cannot_be_listed_the_users_entries_are_kept(cloud, marcus,
 
 def test_a_tenant_that_blocks_azure_management_can_still_sign_in(cloud, marcus):
     azure_auth.add_account()
-    blocked = {"error": "interaction_required",
-               "error_description": "AADSTS53003: Access has been blocked by Conditional Access "
-                                    "policies.\r\nTrace ID: 4"}
+    blocked = {
+        "error": "interaction_required",
+        "error_description": "AADSTS53003: Access has been blocked by Conditional Access "
+        "policies.\r\nTrace ID: 4",
+    }
     cloud.scope_errors[ARM_SCOPE] = blocked
     warnings = []
     added = azure_auth.add_account(FABRIKAM, on_warning=warnings.append)
@@ -456,24 +490,34 @@ def _sleeps(monkeypatch) -> list:
 
 
 def test_tenants_are_listed_page_by_page(monkeypatch):
-    opener = FakeOpener({
-        azure_auth.TENANTS_URL: {"value": [{"tenantId": CONTOSO}],
-                                 "nextLink": "https://management.azure.com/tenants?page=2"},
-        "https://management.azure.com/tenants?page=2": {
-            "value": [{"tenantId": FABRIKAM}], "nextLink": "https://elsewhere.example.com/x"},
-        "https://management.azure.com/tenants?page=3": {"value": [{"tenantId": NORTHWIND}]},
-    })
+    opener = FakeOpener(
+        {
+            azure_auth.TENANTS_URL: {
+                "value": [{"tenantId": CONTOSO}],
+                "nextLink": "https://management.azure.com/tenants?page=2",
+            },
+            "https://management.azure.com/tenants?page=2": {
+                "value": [{"tenantId": FABRIKAM}],
+                "nextLink": "https://elsewhere.example.com/x",
+            },
+            "https://management.azure.com/tenants?page=3": {"value": [{"tenantId": NORTHWIND}]},
+        }
+    )
     monkeypatch.setattr(azure_auth, "_OPENER", opener)
     tenants = azure_auth._list_tenants("arm-token")
     assert [t["tenantId"] for t in tenants] == [CONTOSO, FABRIKAM]
     # A nextLink to another host is not followed; each page one attempt with a short timeout
-    assert [url for url, _, _ in opener.calls] == [azure_auth.TENANTS_URL,
-                                                   "https://management.azure.com/tenants?page=2"]
+    assert [url for url, _, _ in opener.calls] == [
+        azure_auth.TENANTS_URL,
+        "https://management.azure.com/tenants?page=2",
+    ]
     assert all(auth == "Bearer arm-token" for _, auth, _ in opener.calls)
     assert all(0 < timeout <= azure_auth.TENANTS_PAGE_TIMEOUT for _, _, timeout in opener.calls)
 
     # Nor one over http
-    opener.answers[azure_auth.TENANTS_URL]["nextLink"] = "http://management.azure.com/tenants?page=3"
+    opener.answers[azure_auth.TENANTS_URL][
+        "nextLink"
+    ] = "http://management.azure.com/tenants?page=3"
     opener.calls.clear()
     assert [t["tenantId"] for t in azure_auth._list_tenants("arm-token")] == [CONTOSO]
     assert len(opener.calls) == 1
@@ -482,7 +526,10 @@ def test_tenants_are_listed_page_by_page(monkeypatch):
 def test_a_throttled_tenant_listing_fails_at_once(monkeypatch, cloud, marcus):
     monkeypatch.setattr(azure_auth, "_list_tenants", real_list_tenants)
     throttled = urllib.error.HTTPError(
-        azure_auth.TENANTS_URL, 429, "Too Many Requests", {"Retry-After": "120"},
+        azure_auth.TENANTS_URL,
+        429,
+        "Too Many Requests",
+        {"Retry-After": "120"},
         io.BytesIO(b'{"error": {"code": "TooManyRequests", "message": "Slow down"}}'),
     )
     opener = FakeOpener({azure_auth.TENANTS_URL: throttled})
@@ -507,8 +554,10 @@ def test_sign_in_errors(cloud, marcus):
     cloud.interactive_result = BrowserInteractionTimeoutError("User did not complete the flow")
     with pytest.raises(ApiError, match="Sign-in failed: not completed within 180 s"):
         azure_auth.add_account()
-    cloud.interactive_result = {"error": "access_denied",
-                                "error_description": "AADSTS65004: User declined\r\nTrace ID: 1"}
+    cloud.interactive_result = {
+        "error": "access_denied",
+        "error_description": "AADSTS65004: User declined\r\nTrace ID: 1",
+    }
     with pytest.raises(ApiError, match=r"Sign-in failed: AADSTS65004: User declined$"):
         azure_auth.add_account()
     assert azure_auth.accounts() == []
@@ -689,9 +738,12 @@ def test_tokens_that_cannot_be_deleted_are_reported(monkeypatch, cloud, marcus):
     *others, last = azure_auth.accounts()
     for account in others:
         azure_auth.remove_account(account.key)
-    with pytest.raises(ApiError, match=r"^Removed marcus@contoso\.com · Northwind, but could not "
-                                       r"delete the tokens of marcus@contoso\.com from .*"
-                                       r"msal_token_cache\.bin: the token cache is locked$"):
+    with pytest.raises(
+        ApiError,
+        match=r"^Removed marcus@contoso\.com · Northwind, but could not "
+        r"delete the tokens of marcus@contoso\.com from .*"
+        r"msal_token_cache\.bin: the token cache is locked$",
+    ):
         azure_auth.remove_account(last.key)
     assert azure_auth.accounts() == [] and azure_auth.active_account() is None  # entry gone
 
@@ -757,8 +809,12 @@ def test_an_account_list_that_cannot_be_read_is_an_error_never_no_accounts(
     assert azure_auth.account_snapshot() == (entries, active) and held.reads == 3
 
     held.hold()  # still held after the retries: an error
-    for call in (azure_auth.account_snapshot, azure_auth.accounts, azure_auth.active_account,
-                 lambda: azure_auth.find_account("1")):
+    for call in (
+        azure_auth.account_snapshot,
+        azure_auth.accounts,
+        azure_auth.active_account,
+        lambda: azure_auth.find_account("1"),
+    ):
         held.hold()
         with pytest.raises(ApiError, match=HELD):
             call()
@@ -769,9 +825,12 @@ def test_an_account_list_that_cannot_be_read_is_an_error_never_no_accounts(
         raise AssertionError("accounts.json must not be written")
 
     monkeypatch.setattr(azure_auth, "_write_store", no_write)
-    for call in (lambda: azure_auth.use_account(entries[1].key),
-                 lambda: azure_auth.remove_account(entries[0].key),
-                 azure_auth.add_account, azure_auth.ensure_account):
+    for call in (
+        lambda: azure_auth.use_account(entries[1].key),
+        lambda: azure_auth.remove_account(entries[0].key),
+        azure_auth.add_account,
+        azure_auth.ensure_account,
+    ):
         with pytest.raises(ApiError, match=HELD):
             call()
     assert len(cloud.interactive) == 1  # only the first add
@@ -799,13 +858,18 @@ def test_an_account_list_that_cannot_be_read_is_an_error_never_no_accounts(
 def test_a_damaged_account_list_is_an_error_that_says_what_to_do(cloud, marcus):
     path = azure_auth.AUTH_DIR / azure_auth.ACCOUNTS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    damaged = (r"^The account list .*accounts\.json is damaged \(.+\) - delete it and sign "
-               r"in again$")
+    damaged = (
+        r"^The account list .*accounts\.json is damaged \(.+\) - delete it and sign " r"in again$"
+    )
     for content in (b'{"active": "x", "accounts": [', b"[]", b"\xff\xfe{\x00"):
         path.write_bytes(content)
-        for call in (azure_auth.accounts, azure_auth.active_account, azure_auth.add_account,
-                     lambda: real_get_credential().get_token(FABRIC_SCOPE),
-                     lambda: azure_auth.use_account("x")):
+        for call in (
+            azure_auth.accounts,
+            azure_auth.active_account,
+            azure_auth.add_account,
+            lambda: real_get_credential().get_token(FABRIC_SCOPE),
+            lambda: azure_auth.use_account("x"),
+        ):
             with pytest.raises(ApiError, match=damaged):
                 call()
         assert path.read_bytes() == content  # never replaced by an empty list
@@ -817,7 +881,8 @@ def test_a_damaged_account_list_is_an_error_that_says_what_to_do(cloud, marcus):
 
 
 @pytest.mark.parametrize(
-    "accounts_value", [5, True, "x", [{"username": "a"}, 3, None]],
+    "accounts_value",
+    [5, True, "x", [{"username": "a"}, 3, None]],
     ids=["number", "true", "text", "no-valid-entry"],
 )
 def test_accounts_that_are_not_a_list_of_entries_are_damaged(cloud, marcus, accounts_value):
@@ -826,8 +891,11 @@ def test_accounts_that_are_not_a_list_of_entries_are_damaged(cloud, marcus, acco
     content = json.dumps({"active": None, "accounts": accounts_value}).encode()
     path.write_bytes(content)
     damaged = r"^The account list .*accounts\.json is damaged \(.+\) - delete it and sign in again$"
-    for call in (azure_auth.account_snapshot, lambda: azure_auth.account_snapshot(wait=False),
-                 azure_auth.add_account):
+    for call in (
+        azure_auth.account_snapshot,
+        lambda: azure_auth.account_snapshot(wait=False),
+        azure_auth.add_account,
+    ):
         with pytest.raises(ApiError, match=damaged):
             call()
     assert path.read_bytes() == content and cloud.interactive == []  # never overwritten
@@ -839,11 +907,17 @@ def test_an_empty_or_partly_valid_account_list(cloud, marcus):
     for data in ({"accounts": []}, {"accounts": None}, {}):  # no accounts
         path.write_text(json.dumps(data), encoding="utf-8")
         assert azure_auth.account_snapshot() == ([], None)
-    valid = {"username": "marcus@contoso.com", "home_account_id": marcus, "tenant_id": CONTOSO,
-             "tenant_name": "Contoso", "home": True}
+    valid = {
+        "username": "marcus@contoso.com",
+        "home_account_id": marcus,
+        "tenant_id": CONTOSO,
+        "tenant_name": "Contoso",
+        "home": True,
+    }
     key = f"{marcus}|{CONTOSO}"
-    path.write_text(json.dumps({"active": key, "accounts": [3, {"username": "x"}, valid]}),
-                    encoding="utf-8")
+    path.write_text(
+        json.dumps({"active": key, "accounts": [3, {"username": "x"}, valid]}), encoding="utf-8"
+    )
     entry = Account("marcus@contoso.com", marcus, CONTOSO, "Contoso", home=True)
     assert azure_auth.account_snapshot() == ([entry], entry)  # the invalid ones skipped
 
@@ -974,14 +1048,18 @@ def test_a_tenant_override_uses_the_active_user_there(cloud, marcus):
     cloud.picker = marcus
     azure_auth.add_account()  # marcus · Contoso active
 
-    assert real_get_credential(FABRIKAM).get_token(FABRIC_SCOPE).token.startswith(
-        f"marcus@contoso.com|{FABRIKAM}|"
+    assert (
+        real_get_credential(FABRIKAM)
+        .get_token(FABRIC_SCOPE)
+        .token.startswith(f"marcus@contoso.com|{FABRIKAM}|")
     )
     token = real_get_credential("other.example.com").get_token(FABRIC_SCOPE)  # not listed
     assert token.token.startswith("marcus@contoso.com|other.example.com|")
     assert cloud.authorities[-1] == "https://login.microsoftonline.com/other.example.com"
 
-    azure_auth.use_account(next(a for a in azure_auth.accounts() if a.username.startswith("anna")).key)
+    azure_auth.use_account(
+        next(a for a in azure_auth.accounts() if a.username.startswith("anna")).key
+    )
     assert _user_of(real_get_credential(FABRIKAM).get_token(FABRIC_SCOPE)) == "anna@northwind.com"
     assert azure_auth.active_account().tenant_id == NORTHWIND  # the override changes nothing
     assert len(cloud.interactive) == 2
@@ -1027,8 +1105,7 @@ def test_a_guest_tenant_without_a_tenant_listing_still_makes_home_active(cloud, 
         assert azure_auth.active_account() == home  # the app: the home tenant, name unknown
         assert _tenant_of(make().get_token(FABRIC_SCOPE)) == CONTOSO
         assert len(cloud.interactive) == 1
-    assert ("only the tenant signed in to and the home tenant were added or updated"
-            in caplog.text)
+    assert "only the tenant signed in to and the home tenant were added or updated" in caplog.text
 
     for account in azure_auth.accounts():  # asked for explicitly: that tenant, active
         azure_auth.remove_account(account.key)
@@ -1039,8 +1116,9 @@ def test_a_guest_tenant_without_a_tenant_listing_still_makes_home_active(cloud, 
 def test_ensure_account_opens_one_sign_in_for_several_callers(cloud, marcus):
     cloud.interactive_delay = 0.2
     found = []
-    threads = [threading.Thread(target=lambda: found.append(azure_auth.ensure_account()))
-               for _ in range(2)]
+    threads = [
+        threading.Thread(target=lambda: found.append(azure_auth.ensure_account())) for _ in range(2)
+    ]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -1083,9 +1161,13 @@ def test_one_read_of_the_account_list_per_answer(monkeypatch, cloud, marcus):
     monkeypatch.setattr(azure_auth, "_read_store", counted)
     entries, active = azure_auth.account_snapshot()
     assert len(reads) == 1 and active in entries and active == _by_tenant(FABRIKAM)
-    for read in (azure_auth.accounts, azure_auth.active_account,
-                 lambda: azure_auth._bound_account(NORTHWIND), lambda: azure_auth.find_account("2"),
-                 real_get_credential):
+    for read in (
+        azure_auth.accounts,
+        azure_auth.active_account,
+        lambda: azure_auth._bound_account(NORTHWIND),
+        lambda: azure_auth.find_account("2"),
+        real_get_credential,
+    ):
         reads.clear()
         read()
         assert len(reads) == 1, read
@@ -1101,8 +1183,10 @@ def test_two_threads_without_an_account_sign_in_once(cloud, marcus):
     cloud.interactive_delay = 0.2
     credentials = [real_get_credential(), real_get_credential()]
     tokens = []
-    threads = [threading.Thread(target=lambda c=c: tokens.append(c.get_token(FABRIC_SCOPE)))
-               for c in credentials]
+    threads = [
+        threading.Thread(target=lambda c=c: tokens.append(c.get_token(FABRIC_SCOPE)))
+        for c in credentials
+    ]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -1113,19 +1197,28 @@ def test_two_threads_without_an_account_sign_in_once(cloud, marcus):
 def test_interaction_only_when_msal_asks_for_it(cloud, marcus):
     azure_auth.add_account()
     azure_auth.use_account(_by_tenant(FABRIKAM).key)
-    mfa = {"error": "invalid_grant", "suberror": "basic_action",
-           "error_description": "AADSTS50076: you must use multi-factor authentication\r\nTrace ID: 2"}
+    mfa = {
+        "error": "invalid_grant",
+        "suberror": "basic_action",
+        "error_description": "AADSTS50076: you must use multi-factor authentication\r\nTrace ID: 2",
+    }
     cloud.silent_errors[FABRIKAM] = mfa
     credential = real_get_credential()
     assert _tenant_of(credential.get_token(FABRIC_SCOPE)) == FABRIKAM
-    assert cloud.interactive[-1] == {"tenant": FABRIKAM, "prompt": None,
-                                     "login_hint": "marcus@contoso.com",
-                                     "timeout": azure_auth.LOGIN_TIMEOUT, "scopes": [FABRIC_SCOPE]}
+    assert cloud.interactive[-1] == {
+        "tenant": FABRIKAM,
+        "prompt": None,
+        "login_hint": "marcus@contoso.com",
+        "timeout": azure_auth.LOGIN_TIMEOUT,
+        "scopes": [FABRIC_SCOPE],
+    }
     credential.get_token(FABRIC_SCOPE)  # MFA done: silent again
     assert len(cloud.interactive) == 2
 
-    cloud.silent_errors[FABRIKAM] = {"error": "invalid_client",
-                                     "error_description": "AADSTS7000218: bad request\r\nTrace ID: 3"}
+    cloud.silent_errors[FABRIKAM] = {
+        "error": "invalid_client",
+        "error_description": "AADSTS7000218: bad request\r\nTrace ID: 3",
+    }
     with pytest.raises(ApiError, match=r"^Sign-in failed: AADSTS7000218: bad request$"):
         credential.get_token(FABRIC_SCOPE)
     assert len(cloud.interactive) == 2  # no browser for an error a sign-in cannot fix
@@ -1141,8 +1234,10 @@ def test_signing_in_as_someone_else_is_refused_and_leaves_no_tokens(cloud, marcu
     anna = cloud.add_user("anna", NORTHWIND)
     cloud.silent_errors[CONTOSO] = dict(MFA)
     cloud.sign_in_as = anna  # another account picked in the browser: MSAL caches her tokens
-    with pytest.raises(ApiError, match="signed in as anna@northwind.com, but the account in use "
-                                       "is marcus@contoso.com"):
+    with pytest.raises(
+        ApiError,
+        match="signed in as anna@northwind.com, but the account in use " "is marcus@contoso.com",
+    ):
         real_get_credential().get_token(FABRIC_SCOPE)
     assert _token_records(anna) == [0, 0, 0, 0]  # she has no entry: her tokens are deleted
     assert all(_token_records(marcus)) and azure_auth.sign_in_in_progress() is False
@@ -1164,13 +1259,20 @@ def test_embedded_never_opens_a_browser(monkeypatch, cloud, marcus):
     for call in (real_get_credential, real_default_credential, azure_auth.add_account):
         with pytest.raises(ApiError) as error:
             call()
-        for name in ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET",
-                     "AZURE_CLIENT_CERTIFICATE_PATH"):
+        for name in (
+            "AZURE_TENANT_ID",
+            "AZURE_CLIENT_ID",
+            "AZURE_CLIENT_SECRET",
+            "AZURE_CLIENT_CERTIFICATE_PATH",
+        ):
             assert name in str(error.value)
     assert len(cloud.interactive) == 1
 
-    for name, value in (("AZURE_CLIENT_ID", "x"), ("AZURE_CLIENT_SECRET", "y"),
-                        ("AZURE_TENANT_ID", CONTOSO)):
+    for name, value in (
+        ("AZURE_CLIENT_ID", "x"),
+        ("AZURE_CLIENT_SECRET", "y"),
+        ("AZURE_TENANT_ID", CONTOSO),
+    ):
         monkeypatch.setenv(name, value)
     from azure.identity import EnvironmentCredential
 
@@ -1275,8 +1377,10 @@ def test_cli_account_remove_says_when_the_tokens_stay(monkeypatch, cloud, marcus
     monkeypatch.setattr(azure_auth._token_cache()[0], "remove_rt", locked)
     code, _, err = _run(capsys, "remove", "1")
     assert code == 1
-    assert err.startswith("ERROR: Removed marcus@contoso.com · Northwind, but could not delete "
-                          "the tokens of marcus@contoso.com")
+    assert err.startswith(
+        "ERROR: Removed marcus@contoso.com · Northwind, but could not delete "
+        "the tokens of marcus@contoso.com"
+    )
     assert azure_auth.accounts() == []
 
 
@@ -1285,8 +1389,11 @@ def test_cli_account_add_failure_and_service_principal_note(monkeypatch, cloud, 
     code, _, err = _run(capsys, "add")
     assert code == 1 and err == "ERROR: Sign-in failed: User cancelled\n"
 
-    for name, value in (("AZURE_CLIENT_ID", "x"), ("AZURE_CLIENT_SECRET", "y"),
-                        ("AZURE_TENANT_ID", CONTOSO)):
+    for name, value in (
+        ("AZURE_CLIENT_ID", "x"),
+        ("AZURE_CLIENT_SECRET", "y"),
+        ("AZURE_TENANT_ID", CONTOSO),
+    ):
         monkeypatch.setenv(name, value)
     code, out, _ = _run(capsys, "list")
     assert code == 0 and "service principal from the environment" in out

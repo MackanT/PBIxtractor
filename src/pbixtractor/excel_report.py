@@ -235,7 +235,9 @@ def _write_page_sheet(
     for col, name in enumerate(PAGE_SHEET_HEADERS):
         worksheet.write(0, col, name, formats["bi"])
     if not items:
-        worksheet.write(1, 0, "(no visuals, buttons or page filters on this page)", formats["italic"])
+        worksheet.write(
+            1, 0, "(no visuals, buttons or page filters on this page)", formats["italic"]
+        )
 
     for row_num, item in enumerate(items, start=1):
         worksheet.write(row_num, 0, item.item_type)

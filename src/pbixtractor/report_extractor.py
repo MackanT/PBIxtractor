@@ -29,7 +29,6 @@ except (OSError, ValueError, KeyError, yaml.YAMLError) as e:
     raise RuntimeError(f"Error loading the configuration file {YAML_FILE}: {e}") from e
 
 
-
 def report_label(file_name: str | Path) -> str:
     """Report name from its file/folder: "Sales.pbix" / "Sales.pbip" / "Sales.Report" -> "Sales"."""
     path = Path(file_name)

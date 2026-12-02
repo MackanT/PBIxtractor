@@ -47,7 +47,9 @@ def fake_te(tool, monkeypatch, tmp_path):
         calls["bim"] = Path(bim_path).read_text(encoding="utf-8")
         # Python-only: the first finding; the rest agree, in other case and with spaces
         same = [
-            BpaViolation(v.object_type.upper(), f" {v.object_name} ", v.rule.lower(), "", v.severity)
+            BpaViolation(
+                v.object_type.upper(), f" {v.object_name} ", v.rule.lower(), "", v.severity
+            )
             for v in python_bpa[1:]
         ]
         return same + [TE_ONLY_FINDING], ["Some rule: could not evaluate"]
@@ -55,7 +57,7 @@ def fake_te(tool, monkeypatch, tmp_path):
     def deps(exe_path, bim_path, *args, **kwargs):
         calls["inputs"].append(Path(bim_path))
         # Python-only: the first dependency; a redundant table ref is dropped on both sides
-        first = python_deps[2]  # a column target: its table entry is redundant
+        first = python_deps[2]
         redundant = Dependency(first.source_type, first.source_table, first.source_name,
                                "Table", first.target_table, first.target_table)  # fmt: skip
         return python_deps[1:] + [redundant, TE_ONLY_DEPENDENCY]
@@ -77,7 +79,9 @@ def test_differences_are_printed_and_written(tool, fake_te, tmp_path, capsys):
     first = fake_te["python_bpa"][0]
     total = len(fake_te["python_bpa"])
     assert f"{first.rule}: Python " in printed
-    assert "[Made up] Only Tabular Editor finds this: Python 0 / Tabular Editor 1 / both 0" in printed
+    assert (
+        "[Made up] Only Tabular Editor finds this: Python 0 / Tabular Editor 1 / both 0" in printed
+    )
     assert f"Total: Python {total} / Tabular Editor {total} / both {total - 1}" in printed
     assert "Not checked by Python" in printed and "Split date and time" in printed
     assert "Some rule: could not evaluate" in printed

@@ -504,9 +504,7 @@ def build_objects(
                 "Name": line["Name"],
                 "DataType": line["DataType"],
                 "Description": description,
-                "Definition": definition.strip()
-                .replace("\r\n", "\n")
-                .replace("\r", "\n"),
+                "Definition": definition.strip().replace("\r\n", "\n").replace("\r", "\n"),
                 "Table": table,
                 "Depends On": "",
                 "Format": "" if pd.isna(format_string) else format_string,
@@ -809,7 +807,9 @@ def _bookmark_filters(
         if captured.visual:
             if bookmark.target_visuals and captured.visual not in bookmark.target_visuals:
                 continue
-            visual = next((v for v in page.visuals if v.name == captured.visual), None) if page else None
+            visual = (
+                next((v for v in page.visuals if v.name == captured.visual), None) if page else None
+            )
             where = labels.get((page_name, captured.visual)) or by_id.get(
                 captured.visual, f"{captured.visual} on {page_name}"
             )

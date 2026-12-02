@@ -68,6 +68,7 @@ class BpaViolation:
     severity: str = ""  # Low | Medium | High
     description: str = ""
 
+
 IGNORE_ANNOTATION = "BestPracticeAnalyzer_IgnoreRules"
 
 # Reasons for a rule in not_checked
@@ -274,9 +275,7 @@ def iter_objects(model: SemanticModel) -> Iterator[BpaObject]:
         for hierarchy in table.hierarchies:
             # Tabular Editor does not escape "]" in a hierarchy's DaxObjectFullName
             name = f"{dax_table_name(table.name)}[{hierarchy.name}]"
-            yield BpaObject(
-                "Hierarchy", "Hierarchy", name, hierarchy, hierarchy.annotations, table
-            )
+            yield BpaObject("Hierarchy", "Hierarchy", name, hierarchy, hierarchy.annotations, table)
             for level in hierarchy.levels:
                 yield BpaObject("Level", "Level", level.name, level, {}, table)
         for partition in table.partitions:
@@ -314,12 +313,17 @@ def iter_objects(model: SemanticModel) -> Iterator[BpaObject]:
             )
     for source in model.data_sources:
         if source.type.lower() == "structured":
-            yield BpaObject("StructuredDataSource", "Data Source (Power Query)", source.name, source)
+            yield BpaObject(
+                "StructuredDataSource", "Data Source (Power Query)", source.name, source
+            )
         else:
             yield BpaObject("ProviderDataSource", "Data Source (Legacy)", source.name, source)
     for expression in model.expressions:
         yield BpaObject(
-            "NamedExpression", "Expression", expression.name, expression,
+            "NamedExpression",
+            "Expression",
+            expression.name,
+            expression,
             expression.annotations,
         )
 
@@ -387,9 +391,7 @@ class _Context:
         self._given_dependencies = dependencies  # the run's model_dependencies() (D29)
         self._dependencies = None
         self._index = None
-        self._table_types = {
-            table.name: _table_scope(model, table)[1] for table in model.tables
-        }
+        self._table_types = {table.name: _table_scope(model, table)[1] for table in model.tables}
 
     # DAX (ticket 04): Tabular Editor's DependsOn / ReferencedBy from dax_parser
 
@@ -512,9 +514,7 @@ def _annotation_required(name: str) -> Callable[[_Context], bool]:
 
 def _control_characters(text: str) -> bool:
     """char.IsControl(it) and !char.IsWhiteSpace(it) for any character."""
-    return any(
-        unicodedata.category(ch) == "Cc" and ch not in "\t\n\v\f\r\x85" for ch in text or ""
-    )
+    return any(unicodedata.category(ch) == "Cc" and ch not in "\t\n\v\f\r\x85" for ch in text or "")
 
 
 def _description(obj: BpaObject) -> str:
@@ -1169,9 +1169,7 @@ def _duplicate_measures(ctx, obj):
     # Model.AllMeasures.Any(Expression.Replace(" ","").Replace("\n","").Replace("\r","")
     # .Replace("\t","") = outerIt.Expression.Replace(...) and it <> outerIt)
     own = _squeezed(obj.item.expression)
-    return any(
-        _squeezed(m.expression) == own for m in ctx.model.all_measures if m is not obj.item
-    )
+    return any(_squeezed(m.expression) == own for m in ctx.model.all_measures if m is not obj.item)
 
 
 @check("USE_THE_TREATAS_FUNCTION_INSTEAD_OF_INTERSECT")
@@ -1245,9 +1243,15 @@ def _inactive_never_activated(ctx, obj):
     if rel.is_active:
         return False
     pattern = re.compile(
-        r"(?i)USERELATIONSHIP\s*\(\s*\'*" + re.escape(rel.from_table) + r"\'*\["
-        + re.escape(rel.from_column) + r"\]\s*,\s*\'*" + re.escape(rel.to_table) + r"\'*\["
-        + re.escape(rel.to_column) + r"\]"
+        r"(?i)USERELATIONSHIP\s*\(\s*\'*"
+        + re.escape(rel.from_table)
+        + r"\'*\["
+        + re.escape(rel.from_column)
+        + r"\]\s*,\s*\'*"
+        + re.escape(rel.to_table)
+        + r"\'*\["
+        + re.escape(rel.to_column)
+        + r"\]"
     )
     items = [item for table in ctx.model.tables for item in table.calculation_items]
     return not any(pattern.search(m.expression or "") for m in ctx.model.all_measures + items)
@@ -1346,8 +1350,13 @@ def _hide_fact_table_columns(ctx, obj):
     if column.is_hidden or _te_type(column) not in ("Int64", "Decimal", "Double"):
         return False
     pattern = re.compile(
-        r"(?i)(?:" + "|".join(_AGGREGATIONS) + r")\s*\(\s*\'*" + re.escape(column.table)
-        + r"\'*\[" + re.escape(column.name) + r"\]\s*\)"
+        r"(?i)(?:"
+        + "|".join(_AGGREGATIONS)
+        + r")\s*\(\s*\'*"
+        + re.escape(column.table)
+        + r"\'*\["
+        + re.escape(column.name)
+        + r"\]\s*\)"
     )
     measures = ctx.measures_referencing("Column", column.table, column.name)
     return any(pattern.search(m.expression or "") for m in measures)
@@ -1446,8 +1455,10 @@ def run_bpa(
         if rule.id.upper() in switched_off or rule.id.upper() in model_ignored:
             continue  # the model's ignore list drops a rule before anything is checked
         if level and rule.compatibility_level > level:
-            logger.debug(f"BPA rule {rule.id} skipped: needs compatibility level "
-                         f"{rule.compatibility_level}")
+            logger.debug(
+                f"BPA rule {rule.id} skipped: needs compatibility level "
+                f"{rule.compatibility_level}"
+            )
             continue
         function = CHECKS.get(rule.id)
         if function is None:

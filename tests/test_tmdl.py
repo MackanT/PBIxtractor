@@ -55,7 +55,7 @@ def test_parse_tmdl_syntax():
         "\t/// First line\r\n"
         "\t///Second line\r\n"
         "\tmeasure 'Inline' = SUM ( T[A] )\r\n"
-        "\t\tformatString: 0.0 \"kr\"\r\n"
+        '\t\tformatString: 0.0 "kr"\r\n'
         "\t\tisHidden\r\n"
         "\r\n"
         "\tcolumn Fenced = ```\r\n"
@@ -74,7 +74,7 @@ def test_parse_tmdl_syntax():
         "\t\t\t\t    SELECTEDMEASURE ()\r\n"
         "\t\t\t\t)\r\n"
         "\r\n"
-        "\tannotation Note = {\"a\": 1}\r\n"
+        '\tannotation Note = {"a": 1}\r\n'
     )
     database = to_tmsl(parse_tmdl(text))
     table = database["model"]["tables"][0]
@@ -134,7 +134,10 @@ def test_find_model_for_pbip_report_follows_definition_pbir(tmp_path):
     report_folder.mkdir()
     (report_folder / "definition.pbir").write_text(
         json.dumps(
-            {"version": "4.0", "datasetReference": {"byPath": {"path": "../Shared Model.SemanticModel"}}}
+            {
+                "version": "4.0",
+                "datasetReference": {"byPath": {"path": "../Shared Model.SemanticModel"}},
+            }
         ),
         encoding="utf-8",
     )
@@ -168,6 +171,4 @@ def test_pipeline_with_tmdl_model(tmp_path):
 def test_tabular_editor_reads_tmdl_folder(tmp_path):
     definition = write_sample_tmdl(tmp_path / "definition")
     dependencies = export_dependencies(find_tabular_editor(), definition)
-    assert any(
-        d.source_name == "Dynamic" and d.target_name == "Total Amount" for d in dependencies
-    )
+    assert any(d.source_name == "Dynamic" and d.target_name == "Total Amount" for d in dependencies)

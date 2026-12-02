@@ -41,13 +41,21 @@ class _Credential:
 
 
 def _part(path: str, content: bytes) -> dict:
-    return {"path": path, "payload": base64.b64encode(content).decode(), "payloadType": "InlineBase64"}
+    return {
+        "path": path,
+        "payload": base64.b64encode(content).decode(),
+        "payloadType": "InlineBase64",
+    }
 
 
 def _report_parts(tmp_path: Path, model_workspace: str) -> list[dict]:
     write_sample_pbip(tmp_path / "src", "Sample")
     folder = tmp_path / "src" / "Sample.Report"
-    parts = [_part(p.relative_to(folder).as_posix(), p.read_bytes()) for p in folder.rglob("*") if p.is_file()]
+    parts = [
+        _part(p.relative_to(folder).as_posix(), p.read_bytes())
+        for p in folder.rglob("*")
+        if p.is_file()
+    ]
     pbir = {
         "version": "4.0",
         "datasetReference": {
@@ -93,9 +101,14 @@ class FakeFabric(FabricClient):
         self.calls.append(("GET", f"powerbi/{workspace_id}/reports"))
         if workspace_id != WS_SALES:
             return []
-        reports = [{"id": REPORT_ID, "name": "Sample", "datasetId": MODEL_ID},
-                   {"id": "66666666-6666-6666-6666-666666666666", "name": "Other model",
-                    "datasetId": "77777777-7777-7777-7777-777777777777"}]
+        reports = [
+            {"id": REPORT_ID, "name": "Sample", "datasetId": MODEL_ID},
+            {
+                "id": "66666666-6666-6666-6666-666666666666",
+                "name": "Other model",
+                "datasetId": "77777777-7777-7777-7777-777777777777",
+            },
+        ]
         if self.other_report_parts:
             reports.append({"id": OTHER_REPORT_ID, "name": "Sample Detail", "datasetId": MODEL_ID})
         return reports
@@ -103,7 +116,9 @@ class FakeFabric(FabricClient):
     def execute_query(self, workspace_id, model_id, dax):
         self.queries.append((workspace_id, model_id, dax))
         if "INFO." in dax:
-            raise FabricError("HTTP 400: DatasetExecuteQueriesError: INFO functions are not supported")
+            raise FabricError(
+                "HTTP 400: DatasetExecuteQueriesError: INFO functions are not supported"
+            )
         for marker, rows in SERVICE_ROWS.items():
             if marker in dax:
                 return rows
@@ -113,10 +128,14 @@ class FakeFabric(FabricClient):
         self.calls.append((method, url))
         if url == "workspaces":
             # paged: the second page comes from continuationUri
-            return 200, {}, {
-                "value": [{"id": WS_SALES, "displayName": "Sales WS"}],
-                "continuationUri": "workspaces?page=2",
-            }
+            return (
+                200,
+                {},
+                {
+                    "value": [{"id": WS_SALES, "displayName": "Sales WS"}],
+                    "continuationUri": "workspaces?page=2",
+                },
+            )
         if url == "workspaces?page=2":
             return 200, {}, {"value": [{"id": WS_MODELS, "displayName": "Shared Models"}]}
         if url == f"workspaces/{WS_SALES}/reports":
@@ -130,8 +149,15 @@ class FakeFabric(FabricClient):
             return 200, {}, {"value": models if self.model_workspace in url else []}
         if url.endswith("/getDefinition") or "/getDefinition?" in url:
             kind = "report" if "/reports/" in url else "model"
-            return 202, {"x-ms-operation-id": kind, "Retry-After": "1",
-                         "Location": f"https://fake/operations/{kind}"}, None
+            return (
+                202,
+                {
+                    "x-ms-operation-id": kind,
+                    "Retry-After": "1",
+                    "Location": f"https://fake/operations/{kind}",
+                },
+                None,
+            )
         if url.startswith("https://fake/operations/") and not url.endswith("/result"):
             self.polls += 1
             if self.polls % 2:  # first poll: still running
@@ -152,9 +178,14 @@ def test_split_fabric_path():
 
 
 def test_model_reference():
-    pbir = {"datasetReference": {"byConnection": {
-        "connectionString": "Data Source=powerbi://api.powerbi.com/v1.0/myorg/My%20WS;"
-                            f"Initial Catalog=M;semanticmodelid={MODEL_ID}"}}}
+    pbir = {
+        "datasetReference": {
+            "byConnection": {
+                "connectionString": "Data Source=powerbi://api.powerbi.com/v1.0/myorg/My%20WS;"
+                f"Initial Catalog=M;semanticmodelid={MODEL_ID}"
+            }
+        }
+    }
     assert model_reference(pbir) == (MODEL_ID, "My WS")
     legacy = {"datasetReference": {"byConnection": {"pbiModelDatabaseName": MODEL_ID}}}
     assert model_reference(legacy) == (MODEL_ID, None)
@@ -176,7 +207,9 @@ def test_fetch_report_writes_a_pbip_project(tmp_path):
     assert (fetched.model_path / "definition" / "model.tmdl").is_file()
     pbir = json.loads((fetched.report_folder / "definition.pbir").read_text(encoding="utf-8"))
     assert pbir["datasetReference"] == {"byPath": {"path": "../Sample Model.SemanticModel"}}
-    source = json.loads((tmp_path / "out" / "Sample.fabric_source.json").read_text(encoding="utf-8"))
+    source = json.loads(
+        (tmp_path / "out" / "Sample.fabric_source.json").read_text(encoding="utf-8")
+    )
     assert source["semantic_model"]["id"] == MODEL_ID
     assert source["semantic_model"]["workspace_id"] == WS_SALES
     assert (fetched.model_id, fetched.model_workspace_id) == (MODEL_ID, WS_SALES)
@@ -193,7 +226,10 @@ def test_model_in_another_workspace(tmp_path):
     client = FakeFabric(_report_parts(tmp_path, "Shared Models"), model_workspace=WS_MODELS)
     fetched = fetch_report(client, WS_SALES, REPORT_ID, tmp_path / "out")  # ids work too
     assert fetched.model == "Sample Model"
-    assert ("POST", f"workspaces/{WS_MODELS}/semanticModels/{MODEL_ID}/getDefinition?format=TMDL") in client.calls
+    assert (
+        "POST",
+        f"workspaces/{WS_MODELS}/semanticModels/{MODEL_ID}/getDefinition?format=TMDL",
+    ) in client.calls
 
 
 def test_unknown_report_lists_what_exists(tmp_path):
@@ -207,7 +243,17 @@ def test_cli_extract_from_fabric(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("pbixtractor.cli._fabric_client", lambda args: client)
     output = tmp_path / "doc"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", "--fabric", "Sales WS/Sample", "-o", str(output), "--no-tabular-editor", "-q"])
+        main(
+            [
+                "extract",
+                "--fabric",
+                "Sales WS/Sample",
+                "-o",
+                str(output),
+                "--no-tabular-editor",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0, capsys.readouterr().err
     assert (output / "Sample.xlsx").is_file()
     assert (output / "source" / "Sample.Report" / "definition.pbir").is_file()
@@ -225,7 +271,9 @@ def test_fetch_all_reports_on_the_model(tmp_path):
     assert pbir["datasetReference"] == {"byPath": {"path": "../Sample Model.SemanticModel"}}
     assert (tmp_path / "out" / "Sample Detail.fabric_source.json").is_file()
     # Only the report's (= the model's) workspace is searched by default
-    assert [u for _, u in client.calls if u.startswith("powerbi/")] == [f"powerbi/{WS_SALES}/reports"]
+    assert [u for _, u in client.calls if u.startswith("powerbi/")] == [
+        f"powerbi/{WS_SALES}/reports"
+    ]
 
 
 def test_report_that_cannot_be_downloaded_is_skipped(tmp_path):
@@ -251,7 +299,9 @@ def test_workspace_that_cannot_be_searched_is_reported(tmp_path):
 
 def test_service_statistics(tmp_path):
     client = FakeFabric([])
-    stats = read_service_statistics(ServiceModel(WS_SALES, MODEL_ID), ["Sales", "Dates"], client=client)
+    stats = read_service_statistics(
+        ServiceModel(WS_SALES, MODEL_ID), ["Sales", "Dates"], client=client
+    )
     assert stats.table_rows == {"Sales": 1000, "Dates": 365}
     assert stats.columns[("Sales", "Amount")].distinct_values == 321
     assert ("Sales", "RowNumber-2662979B") not in stats.columns
@@ -262,16 +312,30 @@ def test_service_statistics(tmp_path):
 
 
 def test_row_count_query_escapes_names():
-    assert row_count_query(["Sales"]) == 'EVALUATE ROW("Table", "Sales", "Rows", COUNTROWS(\'Sales\'))'
-    query = row_count_query(["Bob's \"Sales\"", "Dates"])
+    assert (
+        row_count_query(["Sales"]) == 'EVALUATE ROW("Table", "Sales", "Rows", COUNTROWS(\'Sales\'))'
+    )
+    query = row_count_query(['Bob\'s "Sales"', "Dates"])
     assert query.startswith("EVALUATE UNION(")
     assert "COUNTROWS('Bob''s \"Sales\"')" in query and '"Bob\'s ""Sales"""' in query
 
 
 def test_power_bi_error_details_are_shown():
-    body = json.dumps({"error": {"code": "DatasetExecuteQueriesError", "pbi.error": {"details": [
-        {"code": "DetailsMessage", "detail": {"type": 1, "value": "Query (1, 10) Failed to resolve name"}}
-    ]}}}).encode()
+    body = json.dumps(
+        {
+            "error": {
+                "code": "DatasetExecuteQueriesError",
+                "pbi.error": {
+                    "details": [
+                        {
+                            "code": "DetailsMessage",
+                            "detail": {"type": 1, "value": "Query (1, 10) Failed to resolve name"},
+                        }
+                    ]
+                },
+            }
+        }
+    ).encode()
     text = error_text(400, "https://api.powerbi.com/v1.0/myorg/groups/x/executeQueries?a=1", body)
     assert text.startswith("HTTP 400: DatasetExecuteQueriesError: Query (1, 10) Failed to resolve")
     assert text.endswith("[https://api.powerbi.com/v1.0/myorg/groups/x/executeQueries]")
@@ -288,7 +352,9 @@ def test_execute_query_parses_rows_and_errors():
             return 200, {}, self.body
 
     client = FabricClient(_Credential())
-    client._powerbi = PowerBI({"results": [{"tables": [{"rows": [{"[Rows]": 5, "Sales[Amount]": 1}]}]}]})
+    client._powerbi = PowerBI(
+        {"results": [{"tables": [{"rows": [{"[Rows]": 5, "Sales[Amount]": 1}]}]}]}
+    )
     assert client.execute_query(WS_SALES, MODEL_ID, "EVALUATE x") == [{"Rows": 5, "Amount": 1}]
     client._powerbi = PowerBI({"results": [{"error": {"message": "INFO needs write permission"}}]})
     with pytest.raises(FabricError, match="INFO needs write permission"):
@@ -304,8 +370,18 @@ def test_cli_extract_from_fabric_reads_service_statistics(tmp_path, monkeypatch,
     monkeypatch.setattr("pbixtractor.service_stats.make_client", lambda: client)
     output = tmp_path / "doc"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", "--fabric", "Sales WS/Sample", "--all-reports", "-o", str(output),
-              "--no-tabular-editor", "-q"])
+        main(
+            [
+                "extract",
+                "--fabric",
+                "Sales WS/Sample",
+                "--all-reports",
+                "-o",
+                str(output),
+                "--no-tabular-editor",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0, capsys.readouterr().err
     document = json.loads((output / "Sample Model.json").read_text(encoding="utf-8"))
     sales = next(t for t in document["model"]["tables"] if t["name"] == "Sales")
@@ -446,7 +522,9 @@ def test_a_service_principal_in_the_environment_never_opens_a_browser(monkeypatc
     from pbixtractor import azure_auth
 
     for name in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_CLIENT_SECRET"):
-        monkeypatch.setenv(name, "x" if name != "AZURE_TENANT_ID" else "00000000-0000-0000-0000-000000000000")
+        monkeypatch.setenv(
+            name, "x" if name != "AZURE_TENANT_ID" else "00000000-0000-0000-0000-000000000000"
+        )
     assert azure_auth.service_principal_configured()
     assert isinstance(_real_default_credential(), EnvironmentCredential)  # no browser fallback
 
@@ -462,8 +540,14 @@ def test_a_published_model_is_found_by_id_and_downloaded(tmp_path):
     client = FakeFabric(_report_parts(tmp_path, "Shared Models"), model_workspace=WS_MODELS)
     steps = []
     fetched = fetch_connected_model(client, MODEL_ID, None, tmp_path / "_fabric", steps.append)
-    assert fetched.model_path == tmp_path / "_fabric" / "Shared Models" / "Sample Model.SemanticModel"
-    assert (fetched.workspace_id, fetched.model_id, fetched.model) == (WS_MODELS, MODEL_ID, "Sample Model")
+    assert (
+        fetched.model_path == tmp_path / "_fabric" / "Shared Models" / "Sample Model.SemanticModel"
+    )
+    assert (fetched.workspace_id, fetched.model_id, fetched.model) == (
+        WS_MODELS,
+        MODEL_ID,
+        "Sample Model",
+    )
     assert read_model(fetched.model_path).tables
     assert any("Shared Models" in step for step in steps)
 
@@ -476,7 +560,9 @@ def test_a_published_model_is_found_by_id_and_downloaded(tmp_path):
         fetch_connected_model(client, "99999999-9999-9999-9999-999999999999", None, tmp_path / "x")
 
 
-def test_cli_documents_a_live_connected_pbix_with_its_published_model(tmp_path, monkeypatch, capsys):
+def test_cli_documents_a_live_connected_pbix_with_its_published_model(
+    tmp_path, monkeypatch, capsys
+):
     import zipfile
 
     from .sample_layout import write_sample_pbix
@@ -484,9 +570,21 @@ def test_cli_documents_a_live_connected_pbix_with_its_published_model(tmp_path, 
     report = tmp_path / "Thin.pbix"
     write_sample_pbix(report)
     with zipfile.ZipFile(report, "a") as archive:
-        archive.writestr("Connections", json.dumps({"Version": 3, "Connections": [{
-            "ConnectionType": "pbiServiceLive", "PbiModelDatabaseName": MODEL_ID,
-            "ConnectionString": "Data Source=pbiazure://api.powerbi.com;Initial Catalog=x"}]}))
+        archive.writestr(
+            "Connections",
+            json.dumps(
+                {
+                    "Version": 3,
+                    "Connections": [
+                        {
+                            "ConnectionType": "pbiServiceLive",
+                            "PbiModelDatabaseName": MODEL_ID,
+                            "ConnectionString": "Data Source=pbiazure://api.powerbi.com;Initial Catalog=x",
+                        }
+                    ],
+                }
+            ),
+        )
     client = FakeFabric(_report_parts(tmp_path, "Shared Models"), model_workspace=WS_MODELS)
     monkeypatch.setattr("pbixtractor.cli._fabric_client", lambda args: client)
     monkeypatch.setattr("pbixtractor.service_stats.make_client", lambda: client)

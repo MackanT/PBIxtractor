@@ -167,8 +167,10 @@ def test_the_file_routes_follow_the_hosts_access_check(host, tmp_path):
     web_ui._CATALOG["dir"] = catalog
     allowed = {"value": False}
     web_config.configure(embedded=True, access=lambda: allowed["value"])
-    for serve in (lambda: web_ui._serve_catalog_file("catalog.html"),
-                  lambda: web_ui._serve_output_file("any", "x.html")):
+    for serve in (
+        lambda: web_ui._serve_catalog_file("catalog.html"),
+        lambda: web_ui._serve_output_file("any", "x.html"),
+    ):
         with pytest.raises(HTTPException) as refused:
             serve()
         assert refused.value.status_code == 403
@@ -192,7 +194,8 @@ def test_embedded_there_is_no_rules_page_and_no_link_to_it(host):
         markers = {marker for e in user.client.elements.values() for marker in e._markers}
         assert "nav_rules" not in markers  # also not hidden
         assert not any(
-            "/rules" in str(getattr(e, "props", {}).get("href", "")) for e in user.client.elements.values()
+            "/rules" in str(getattr(e, "props", {}).get("href", ""))
+            for e in user.client.elements.values()
         )
         await user.open("/rules")  # the host's page (its catch-all), not a rules page
         await user.should_see(marker="host_header")
@@ -216,13 +219,19 @@ def test_register_bpa_rules_reaches_every_runs_options(host, monkeypatch):
 
     async def run() -> None:
         async with user_simulation(_host_root) as user:
-            web_ui.register(prefix="/pbx", output_root=out, storage_prefix="pbx.", bpa_rules=rules_file)
+            web_ui.register(
+                prefix="/pbx", output_root=out, storage_prefix="pbx.", bpa_rules=rules_file
+            )
             assert web_config.CONFIG.bpa_rules == rules_file
             await user.open("/")
             upload = _element(user, "upload")
             await upload.handle_uploads([ui.upload.SmallFileUpload("Dropped.bim", "", model_bytes)])
-            await upload.handle_uploads([ui.upload.SmallFileUpload("Dropped.pbix", "", report_bytes)])
-            await _wait_for(lambda: _any(user, "model").value == str(out / "_uploads" / "Dropped.bim"))
+            await upload.handle_uploads(
+                [ui.upload.SmallFileUpload("Dropped.pbix", "", report_bytes)]
+            )
+            await _wait_for(
+                lambda: _any(user, "model").value == str(out / "_uploads" / "Dropped.bim")
+            )
             user.find("Create documentation").click()
             await _wait_for(lambda: bool(seen))
 

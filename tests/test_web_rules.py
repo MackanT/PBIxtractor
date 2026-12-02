@@ -110,7 +110,9 @@ def test_add_edit_and_delete_a_custom_rule(page):
         assert _saved(page)["rules"][0]["conditions"] == [{"property": "name", "op": "is_empty"}]
 
         user.find(marker="delete_NAMES_UPPER").click()
-        await _wait_for(lambda: any("confirm_delete" in e._markers for e in user.client.elements.values()))
+        await _wait_for(
+            lambda: any("confirm_delete" in e._markers for e in user.client.elements.values())
+        )
         user.find(marker="confirm_delete").click()
         await _wait_for(lambda: _saved(page)["rules"] == [])
 
@@ -131,8 +133,15 @@ def test_an_invalid_form_shows_errors_and_writes_nothing(page):
 def test_duplicate_and_builtin_ids_are_refused(page):
     bpa_custom.save_rule_file(
         page,
-        [{"id": "MINE", "name": "Mine", "severity": "Low", "scope": "Measure",
-          "conditions": [{"property": "name", "op": "not_empty"}]}],
+        [
+            {
+                "id": "MINE",
+                "name": "Mine",
+                "severity": "Low",
+                "scope": "Measure",
+                "conditions": [{"property": "name", "op": "not_empty"}],
+            }
+        ],
     )
     before = page.read_text(encoding="utf-8")
 
@@ -200,8 +209,13 @@ def test_a_batch_run_is_read_from_its_model_file(tmp_path, page):
     bim.write_text(json.dumps(BIM), encoding="utf-8")
     web_rules.remember_model_file("Batch", bim)
     name, findings = web_rules.run_test(
-        {"id": "X", "name": "x", "severity": "Low", "scope": "Measure",
-         "conditions": [{"property": "name", "op": "not_empty"}]}
+        {
+            "id": "X",
+            "name": "x",
+            "severity": "Low",
+            "scope": "Measure",
+            "conditions": [{"property": "name", "op": "not_empty"}],
+        }
     )
     assert name == "Batch" and len(findings) == len(parse_model(BIM).all_measures)
 
@@ -214,7 +228,9 @@ def test_a_successful_run_is_remembered(page):
 
     Doc.model = model
     result = web_ui.ExtractionResult("success", "ok", documentation=Doc())
-    options = web_ui.ExtractionOptions(report_path="Sales.pbix", model_path="Sales.bim", output_dir=".")
+    options = web_ui.ExtractionOptions(
+        report_path="Sales.pbix", model_path="Sales.bim", output_dir="."
+    )
     web_ui._remember_for_rules(result, options)
     assert web_rules.last_run().name == "Sales" and web_rules.last_run().model is model
 
@@ -238,12 +254,18 @@ def test_start_adds_the_rules_page(monkeypatch):
 
 
 def _rule(rule_id, name="A rule"):
-    return {"id": rule_id, "name": name, "severity": "Low", "scope": "Measure",
-            "conditions": [{"property": "name", "op": "not_empty"}]}
+    return {
+        "id": rule_id,
+        "name": name,
+        "severity": "Low",
+        "scope": "Measure",
+        "conditions": [{"property": "name", "op": "not_empty"}],
+    }
 
 
 def test_a_save_keeps_what_another_tab_saved_meanwhile(page):
     """D31: tab B (loaded before tab A added X) switches a built-in off; both are kept."""
+
     async def scenario(user):
         await user.should_see(f"Built-in rules ({len(load_rules())})")
         bpa_custom.save_rule_file(page, [_rule("X")])  # tab A, after this page loaded
@@ -337,7 +359,9 @@ def test_an_embedded_run_keeps_no_model(page, monkeypatch):
 
     Doc.model = model
     result = web_ui.ExtractionResult("success", "ok", documentation=Doc())
-    options = web_ui.ExtractionOptions(report_path="Sales.pbix", model_path="Sales.bim", output_dir=".")
+    options = web_ui.ExtractionOptions(
+        report_path="Sales.pbix", model_path="Sales.bim", output_dir="."
+    )
     web_ui._remember_for_rules(result, options)
     assert web_rules.last_run() is None
     outcome = web_ui.batch.JobOutcome(job=None, status="success", message="", options=options)

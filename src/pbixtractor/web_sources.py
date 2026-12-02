@@ -105,9 +105,20 @@ def _set_options(select: ui.select, options: dict, value=None) -> None:
 
 
 PLAN_COLUMNS = [
-    {"name": "model", "label": "Semantic model", "field": "model", "align": "left", "sortable": True},
-    {"name": "reports", "label": "Reports", "field": "reports", "align": "left",
-     "style": "white-space: normal"},
+    {
+        "name": "model",
+        "label": "Semantic model",
+        "field": "model",
+        "align": "left",
+        "sortable": True,
+    },
+    {
+        "name": "reports",
+        "label": "Reports",
+        "field": "reports",
+        "align": "left",
+        "style": "white-space: normal",
+    },
     {"name": "where", "label": "Where", "field": "where", "align": "left", "sortable": True},
 ]
 
@@ -153,12 +164,12 @@ class PlanPicker:
                     .classes("grow")
                     .mark(f"{marker}_plan_filter")
                 )
-                ui.button("Select all", on_click=self.select_all).props("flat dense no-caps").tooltip(
-                    "Every model shown (matching the filter)"
-                ).mark(f"{marker}_plan_all")
-                ui.button("Select none", on_click=self.select_none).props("flat dense no-caps").mark(
-                    f"{marker}_plan_none"
-                )
+                ui.button("Select all", on_click=self.select_all).props(
+                    "flat dense no-caps"
+                ).tooltip("Every model shown (matching the filter)").mark(f"{marker}_plan_all")
+                ui.button("Select none", on_click=self.select_none).props(
+                    "flat dense no-caps"
+                ).mark(f"{marker}_plan_none")
             self.table = (
                 ui.table(
                     columns=PLAN_COLUMNS,
@@ -174,7 +185,12 @@ class PlanPicker:
                 .mark(f"{marker}_plan_table")
             )
             self.filter.bind_value_to(self.table, "filter")
-            self.skipped = ui.expansion("").props("dense").classes("w-full text-sm").mark(f"{marker}_plan_skipped")
+            self.skipped = (
+                ui.expansion("")
+                .props("dense")
+                .classes("w-full text-sm")
+                .mark(f"{marker}_plan_skipped")
+            )
             with self.skipped:
                 self.skipped_list = ui.column().classes("gap-0")
         self.box.visible = False
@@ -230,27 +246,36 @@ class PlanPicker:
         self.skipped_list.clear()
         with self.skipped_list:
             for job in unusable:
-                reports = f" ({', '.join(job.reports)})" if job.reports and job.reports != [job.model] else ""
-                ui.label(f"{job.model}{reports}: {job.skip_reason or 'nothing to document'}").classes(
-                    "text-sm text-grey-7"
+                reports = (
+                    f" ({', '.join(job.reports)})"
+                    if job.reports and job.reports != [job.model]
+                    else ""
                 )
+                ui.label(
+                    f"{job.model}{reports}: {job.skip_reason or 'nothing to document'}"
+                ).classes("text-sm text-grey-7")
         self.box.visible = True
         self._show_count()
 
     def _show_count(self) -> None:
         total, chosen = len(self.table.rows), len(self.table.selected)
         self.status.text = (
-            f"{chosen} of {total} model{'s' if total != 1 else ''} selected" if total else "No models found"
+            f"{chosen} of {total} model{'s' if total != 1 else ''} selected"
+            if total
+            else "No models found"
         )
 
     def select_all(self) -> None:
         text = (self.filter.value or "").strip().lower()
         chosen = {row["id"] for row in self.table.selected}
         shown = [
-            row for row in self.table.rows
+            row
+            for row in self.table.rows
             if not text or text in f"{row['model']} {row['reports']} {row['where']}".lower()
         ]
-        self.table.selected = list(self.table.selected) + [r for r in shown if r["id"] not in chosen]
+        self.table.selected = list(self.table.selected) + [
+            r for r in shown if r["id"] not in chosen
+        ]
         self._show_count()
 
     def select_none(self) -> None:
@@ -590,7 +615,9 @@ class AccountState:
             ui.notify(str(error), type="warning")
         except (ApiError, OSError) as error:  # the account list cannot be read or written
             ui.notify(
-                f"Could not switch the account: {error}", type="negative", multi_line=True,
+                f"Could not switch the account: {error}",
+                type="negative",
+                multi_line=True,
                 timeout=15000,
             )
         if not self._sync():
@@ -649,14 +676,19 @@ class AccountControl:
             with ui.row().classes("w-full items-center no-wrap gap-2"):
                 self.select = (
                     ui.select(
-                        {}, label="Account", with_input=True, on_change=lambda e: state.choose(e.value)
+                        {},
+                        label="Account",
+                        with_input=True,
+                        on_change=lambda e: state.choose(e.value),
                     )
                     .props("dense")
                     .classes("grow")
                     .tooltip("One account for Fabric and Azure DevOps, in every tab")
                     .mark(f"{marker}_account")
                 )
-                self.select.add_slot("option", _OPTION_SLOT % {"id": self.select.id, "tip": REMOVE_ENTRY})
+                self.select.add_slot(
+                    "option", _OPTION_SLOT % {"id": self.select.id, "tip": REMOVE_ENTRY}
+                )
                 self.select.on("remove_entry", self._remove_entry)
                 self.tenant = (
                     ui.input("Tenant (id or domain)", placeholder="optional")
@@ -676,7 +708,9 @@ class AccountControl:
                 )
             self.hint = ui.label("").classes("text-sm text-grey-7").mark(f"{marker}_account_hint")
             self.note = (
-                ui.label(UNENCRYPTED).classes("text-caption text-grey-7").mark(f"{marker}_account_note")
+                ui.label(UNENCRYPTED)
+                .classes("text-caption text-grey-7")
+                .mark(f"{marker}_account_note")
             )
         state.attach(self)
 
@@ -798,9 +832,9 @@ class FabricPanel:
             )
             with ui.row().classes("items-center gap-4"):
                 self.all_reports = (
-                    ui.switch("All reports on its semantic model").tooltip(MODEL_MODE_HELP).mark(
-                        "fabric_all_reports"
-                    )
+                    ui.switch("All reports on its semantic model")
+                    .tooltip(MODEL_MODE_HELP)
+                    .mark("fabric_all_reports")
                 )
                 self.all_workspaces = (
                     ui.switch("Search all my workspaces (slower)")
@@ -825,7 +859,11 @@ class FabricPanel:
             )
             self.picker = PlanPicker(
                 self.plan,
-                lambda: "" if self.workspaces.value else "Choose one or more workspaces first (Sign in / load).",
+                lambda: (
+                    ""
+                    if self.workspaces.value
+                    else "Choose one or more workspaces first (Sign in / load)."
+                ),
                 "fabric",
             )
         whole.bind_visibility_from(self.scope, "value", value="workspace")
@@ -860,7 +898,8 @@ class FabricPanel:
         }
         _set_options(self.workspace, self._workspaces, stored_choices().get("fabric_workspace"))
         self.workspaces.set_options(
-            self._workspaces, value=[w for w in (self.workspaces.value or []) if w in self._workspaces]
+            self._workspaces,
+            value=[w for w in (self.workspaces.value or []) if w in self._workspaces],
         )
         if not items:
             ui.notify("No workspaces found for this account.", type="warning")
@@ -873,10 +912,17 @@ class FabricPanel:
         stored_choices()["fabric_workspace"] = workspace
         items = await _call(self._get_client().reports, workspace, select=self.report)
         # Not changed meanwhile (the workspace, or the account)
-        if items is not None and self.workspace.value == workspace and generation == self._generation:
+        if (
+            items is not None
+            and self.workspace.value == workspace
+            and generation == self._generation
+        ):
             _set_options(
                 self.report,
-                {r["id"]: r["displayName"] for r in sorted(items, key=lambda r: r["displayName"].lower())},
+                {
+                    r["id"]: r["displayName"]
+                    for r in sorted(items, key=lambda r: r["displayName"].lower())
+                },
             )
 
     def _account_switched(self) -> None:
@@ -1028,8 +1074,11 @@ class DevOpsPanel:
             ).classes("text-caption text-grey-7")
             self.picker = PlanPicker(
                 self.plan,
-                lambda: "" if self.project.value and self.repo.value and self.branch.value
-                else "Choose the project, repository and branch first (Sign in / load).",
+                lambda: (
+                    ""
+                    if self.project.value and self.repo.value and self.branch.value
+                    else "Choose the project, repository and branch first (Sign in / load)."
+                ),
                 "devops",
             )
         whole.bind_visibility_from(self.scope, "value", value="repository")
@@ -1090,7 +1139,11 @@ class DevOpsPanel:
         repos = await _call(self._get_client().repositories, self.project.value, select=self.repo)
         if repos is not None and self._selection(1) == asked:  # not changed meanwhile
             self._default_branches = {r["name"]: r["defaultBranch"] for r in repos}
-            _set_options(self.repo, {r["name"]: r["name"] for r in repos}, stored_choices().get("devops_repo"))
+            _set_options(
+                self.repo,
+                {r["name"]: r["name"] for r in repos},
+                stored_choices().get("devops_repo"),
+            )
 
     async def _repo_changed(self) -> None:
         _set_options(self.branch, {})
@@ -1099,10 +1152,14 @@ class DevOpsPanel:
             return
         asked = self._selection(2)
         stored_choices()["devops_repo"] = self.repo.value
-        names = await _call(self._get_client().branches, self.project.value, self.repo.value, select=self.branch)
+        names = await _call(
+            self._get_client().branches, self.project.value, self.repo.value, select=self.branch
+        )
         if names and self._selection(2) == asked:
             default = self._default_branches.get(self.repo.value)
-            _set_options(self.branch, {n: n for n in names}, default if default in names else names[0])
+            _set_options(
+                self.branch, {n: n for n in names}, default if default in names else names[0]
+            )
 
     async def _branch_changed(self) -> None:
         _set_options(self.report, {})
@@ -1119,7 +1176,9 @@ class DevOpsPanel:
         if paths is not None and self._selection(3) == asked:
             _set_options(self.report, {p: p.lstrip("/") for p in paths})
             if not paths:
-                ui.notify("No PBIP reports (*.Report/definition.pbir) on this branch.", type="warning")
+                ui.notify(
+                    "No PBIP reports (*.Report/definition.pbir) on this branch.", type="warning"
+                )
 
     async def _report_changed(self) -> None:
         self.version.set_options({"": f"Latest on {self.branch.value}"}, value="")
@@ -1138,7 +1197,10 @@ class DevOpsPanel:
         if commits and self._selection(4) == asked:
             options = {"": f"Latest on {self.branch.value}"}
             options.update(
-                {c["id"]: f"{c['short']} · {c['date']} · {c['author']}: {c['comment']}" for c in commits}
+                {
+                    c["id"]: f"{c['short']} · {c['date']} · {c['author']}: {c['comment']}"
+                    for c in commits
+                }
             )
             self.version.set_options(options, value="")
 
@@ -1164,7 +1226,9 @@ class DevOpsPanel:
     def ready(self) -> bool:
         if self.is_batch:
             return bool(self.selected_jobs())
-        return bool(self.project.value and self.repo.value and self.branch.value and self.report.value)
+        return bool(
+            self.project.value and self.repo.value and self.branch.value and self.report.value
+        )
 
     def fetch(self, progress: Callable[[str], None]) -> Fetched:
         """Blocking download; a report bound to a published model gets it from Fabric (the

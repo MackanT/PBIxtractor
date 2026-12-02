@@ -81,7 +81,9 @@ def test_same_model_replaces_its_entry_and_models_share_sources(sample):
     assert [e["name"] for e in entries] == ["Finance", "Sample"]
 
     data = json.loads((catalog / "catalog.json").read_text(encoding="utf-8"))
-    loaders = [e["name"] for e in data["entries"] for t in e["tables"] if "gold.dim_date" in t["sources"]]
+    loaders = [
+        e["name"] for e in data["entries"] for t in e["tables"] if "gold.dim_date" in t["sources"]
+    ]
     assert loaders == ["Finance", "Sample"]  # one source, two models: what breaks if it changes
 
     assert remove_from_catalog(catalog, entries[0]["key"])
@@ -99,7 +101,11 @@ def test_model_mode_entry_lists_each_report(sample):
     assert reports == {"Sample": ["Sales", "Detail"], "Detail": ["Sales", "Detail"]}
     assert entry["usage"]["Sales[Dynamic]"] == ["Detail › Sales"]  # page ids stay unique
     dynamic = next(
-        m for t in entry["tables"] if t["name"] == "Sales" for m in t["measures"] if m["name"] == "Dynamic"
+        m
+        for t in entry["tables"]
+        if t["name"] == "Sales"
+        for m in t["measures"]
+        if m["name"] == "Dynamic"
     )
     assert not dynamic["unused"]
 
@@ -108,16 +114,28 @@ def test_source_identity_from_fabric_and_devops_downloads(tmp_path):
     report = tmp_path / "Sales.Report"
     report.mkdir()
     model = tmp_path / "Sales Model.SemanticModel"
-    (tmp_path / "Sales.fabric_source.json").write_text(json.dumps({"semantic_model": {
-        "id": "abc-123", "name": "Sales Model", "workspace": "Prod"}}), encoding="utf-8")
+    (tmp_path / "Sales.fabric_source.json").write_text(
+        json.dumps(
+            {"semantic_model": {"id": "abc-123", "name": "Sales Model", "workspace": "Prod"}}
+        ),
+        encoding="utf-8",
+    )
     fabric = source_identity(report, model, "Sales Model")
     assert (fabric["key"], fabric["kind"]) == ("fabric-abc-123", "fabric")
     assert fabric["label"] == "Fabric · Prod / Sales Model"
 
     (tmp_path / "Sales.fabric_source.json").unlink()
-    (tmp_path / "Sales.devops_source.json").write_text(json.dumps({
-        "project": "BI Team", "repository": "reports", "semantic_model": "/Reports/Sales Model.SemanticModel",
-        "version": "main"}), encoding="utf-8")
+    (tmp_path / "Sales.devops_source.json").write_text(
+        json.dumps(
+            {
+                "project": "BI Team",
+                "repository": "reports",
+                "semantic_model": "/Reports/Sales Model.SemanticModel",
+                "version": "main",
+            }
+        ),
+        encoding="utf-8",
+    )
     devops = source_identity(report, model, "Sales Model")
     assert devops["kind"] == "devops" and devops["key"].startswith("devops-bi-team-reports-")
     assert "@ main" in devops["label"]
@@ -129,8 +147,10 @@ def test_crafted_source_file_cannot_delete_outside_the_catalog(sample):
     victim = sample / "victim"
     victim.mkdir()
     (victim / "keep.txt").write_text("precious")
-    (sample / "Sample.fabric_source.json").write_text(json.dumps({"semantic_model": {
-        "id": "../../../victim", "name": "Evil", "workspace": "x"}}), encoding="utf-8")
+    (sample / "Sample.fabric_source.json").write_text(
+        json.dumps({"semantic_model": {"id": "../../../victim", "name": "Evil", "workspace": "x"}}),
+        encoding="utf-8",
+    )
     catalog = sample / "catalog"
     _run(sample, catalog)
     (entry,) = list_entries(catalog)
@@ -163,8 +183,18 @@ def test_catalog_page_embeds_data_safely(sample):
 def test_cli_catalog(sample, capsys):
     catalog = sample / "catalog"
     with pytest.raises(SystemExit) as exit_info:
-        main(["extract", str(sample / "Sample.pbix"), "-o", str(sample / "out"), "--catalog",
-              str(catalog), "--no-tabular-editor", "-q"])
+        main(
+            [
+                "extract",
+                str(sample / "Sample.pbix"),
+                "-o",
+                str(sample / "out"),
+                "--catalog",
+                str(catalog),
+                "--no-tabular-editor",
+                "-q",
+            ]
+        )
     assert exit_info.value.code == 0
     capsys.readouterr()  # drop the extract output
     with pytest.raises(SystemExit):
@@ -178,7 +208,9 @@ def test_cli_catalog(sample, capsys):
 
 
 def _page_data(html: str) -> dict:
-    return json.loads(html.split('<script type="application/json" id="data">')[1].split("</script>")[0])
+    return json.loads(
+        html.split('<script type="application/json" id="data">')[1].split("</script>")[0]
+    )
 
 
 def test_catalog_lists_visuals_and_builds_a_lineage_across_models(sample):
@@ -206,7 +238,10 @@ def test_catalog_lists_visuals_and_builds_a_lineage_across_models(sample):
     assert sorted(m["key"] for m in data["models"]) == sorted(e["key"] for e in entries)
     assert data["edges"] and all(0 <= e[0] < len(data["nodes"]) > e[1] >= 0 for e in data["edges"])
     assert all(len(g["nodes"]) == len(g["versions"]) >= 2 for g in data["same"])
-    assert json.loads((catalog / "catalog.json").read_text(encoding="utf-8"))["lineage"] == "lineage.html"
+    assert (
+        json.loads((catalog / "catalog.json").read_text(encoding="utf-8"))["lineage"]
+        == "lineage.html"
+    )
 
     # No model left: no page
     for entry in entries:
@@ -219,8 +254,15 @@ def test_adding_without_rebuild_leaves_the_pages_for_later(sample):
 
     catalog = sample / "catalog"
     result = _run(sample, sample / "first")  # a documentation to add
-    add_to_catalog(catalog, result.report_json, sample / "Sample.pbix", sample / "Sample.bim", "Sample",
-                   result.files, rebuild=False)
+    add_to_catalog(
+        catalog,
+        result.report_json,
+        sample / "Sample.pbix",
+        sample / "Sample.bim",
+        "Sample",
+        result.files,
+        rebuild=False,
+    )
     assert len(list_entries(catalog)) == 1 and not (catalog / "catalog.html").exists()
     rebuild_catalog(catalog)
     assert (catalog / "catalog.html").is_file() and (catalog / "lineage.html").is_file()

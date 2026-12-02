@@ -370,7 +370,9 @@ def _run(options: ExtractionOptions, progress) -> ExtractionResult:
     # 1. Model: read from the .bim / TMDL / .pbix (relationships, sort-by and hierarchy columns
     #    come from here)
     for missing in options.not_included:
-        logger.warning(f"Not included in this documentation ('unused' may be incomplete): {missing}")
+        logger.warning(
+            f"Not included in this documentation ('unused' may be incomplete): {missing}"
+        )
 
     progress("Reading the model", 0.05)
     pbix_statistics = None
@@ -485,4 +487,3 @@ def _run(options: ExtractionOptions, progress) -> ExtractionResult:
         documentation=documentation,
         report_json=report_json,
     )
-

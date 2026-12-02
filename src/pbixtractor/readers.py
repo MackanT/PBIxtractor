@@ -159,9 +159,7 @@ def _bookmark(data: dict, group: str = "") -> BookmarkDefinition:
     state = data.get("explorationState") or {}
     options = data.get("options") or {}
     hidden = []
-    captured = [
-        CapturedFilter("All Pages", filter=f) for f in _conditions(state.get("filters"))
-    ]
+    captured = [CapturedFilter("All Pages", filter=f) for f in _conditions(state.get("filters"))]
     for section_name, section in (state.get("sections") or {}).items():
         captured += [
             CapturedFilter("This Page", section_name, filter=f)
@@ -285,7 +283,9 @@ def _open_files(path: Path):
         report_folder = path.with_name(f"{path.stem}.Report")
         try:  # the .pbip names its report folder ("artifacts": [{"report": {"path": ...}}])
             artifacts = _load_json(path.read_bytes()).get("artifacts") or []
-            listed = next(a["report"]["path"] for a in artifacts if (a.get("report") or {}).get("path"))
+            listed = next(
+                a["report"]["path"] for a in artifacts if (a.get("report") or {}).get("path")
+            )
             report_folder = (path.parent / listed).resolve()
         except (OSError, ValueError, StopIteration, KeyError, TypeError, AttributeError):
             pass  # unreadable or no report listed: the <name>.Report convention

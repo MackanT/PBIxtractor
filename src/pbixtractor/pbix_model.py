@@ -35,13 +35,40 @@ COMPATIBILITY_LEVEL = 1567
 DYNAMIC_FORMAT_LEVEL = 1601
 
 # TOM enumerations as stored in metadata.sqlitedb -> their TMSL (.bim) names
-DATA_TYPES = {1: "automatic", 2: "string", 6: "int64", 8: "double", 9: "dateTime", 10: "decimal",
-              11: "boolean", 17: "binary", 19: "unknown", 20: "variant"}
+DATA_TYPES = {
+    1: "automatic",
+    2: "string",
+    6: "int64",
+    8: "double",
+    9: "dateTime",
+    10: "decimal",
+    11: "boolean",
+    17: "binary",
+    19: "unknown",
+    20: "variant",
+}
 COLUMN_TYPES = {1: "data", 2: "calculated", 3: "rowNumber", 4: "calculatedTableColumn"}
-SUMMARIZE_BY = {1: "default", 2: "none", 3: "sum", 4: "min", 5: "max", 6: "count", 7: "average",
-                8: "distinctCount"}
-PARTITION_TYPES = {1: "query", 2: "calculated", 3: "none", 4: "m", 5: "entity", 6: "policyRange",
-                   7: "calculationGroup", 8: "inferred", 9: "parquet"}
+SUMMARIZE_BY = {
+    1: "default",
+    2: "none",
+    3: "sum",
+    4: "min",
+    5: "max",
+    6: "count",
+    7: "average",
+    8: "distinctCount",
+}
+PARTITION_TYPES = {
+    1: "query",
+    2: "calculated",
+    3: "none",
+    4: "m",
+    5: "entity",
+    6: "policyRange",
+    7: "calculationGroup",
+    8: "inferred",
+    9: "parquet",
+}
 MODES = {0: "import", 1: "directQuery", 2: "default", 3: "push", 4: "dual", 5: "directLake"}
 CARDINALITIES = {1: "one", 2: "many"}
 CROSS_FILTERING = {1: "oneDirection", 2: "bothDirections", 3: "automatic"}
@@ -55,11 +82,29 @@ POWERBI_DATASOURCE_VERSIONS = {0: "powerBI_V1", 1: "powerBI_V2", 3: "powerBI_V3"
 # (bpa.py reads it)
 PERSPECTIVE_OBJECTS_UNKNOWN = "PBIxtractor_PerspectiveObjectsUnknown"
 # Annotation.ObjectType of the objects that carry annotations in a .bim (TOM ObjectType)
-OBJECT_TYPES = {"model": 1, "table": 3, "column": 4, "partition": 6, "relationship": 7,
-                "measure": 8, "hierarchy": 9, "role": 34, "expression": 41}
+OBJECT_TYPES = {
+    "model": 1,
+    "table": 3,
+    "column": 4,
+    "partition": 6,
+    "relationship": 7,
+    "measure": 8,
+    "hierarchy": 9,
+    "role": 34,
+    "expression": 41,
+}
 # Measure data types the way Power BI Desktop / Tabular Editor name them (LiveStatistics)
-MEASURE_TYPE_NAMES = {2: "String", 6: "Int64", 8: "Double", 9: "DateTime", 10: "Decimal",
-                      11: "Boolean", 17: "Binary", 19: "Unknown", 20: "Variant"}
+MEASURE_TYPE_NAMES = {
+    2: "String",
+    6: "Int64",
+    8: "Double",
+    9: "DateTime",
+    10: "Decimal",
+    11: "Boolean",
+    17: "Binary",
+    19: "Unknown",
+    20: "Variant",
+}
 
 
 @dataclass
@@ -160,7 +205,11 @@ def _storage_sizes(data_model) -> dict[tuple[str, str], tuple[int, int, int]]:
 
     stats = Metadata(data_model).stats
     return {
-        (row.TableName, row.ColumnName): (int(row.Dictionary), int(row.DataSize), int(row.HashIndex))
+        (row.TableName, row.ColumnName): (
+            int(row.Dictionary),
+            int(row.DataSize),
+            int(row.HashIndex),
+        )
         for row in stats.itertuples()
     }
 
@@ -214,8 +263,13 @@ def database_from_metadata(db: sqlite3.Connection, name: str = "Model") -> dict:
     model_row = (_rows(db, "Model") or [{}])[0]
     tables = {row["ID"]: row for row in _rows(db, "Table") if not _internal(row)}
     columns = {row["ID"]: row for row in _rows(db, "Column") if row.get("TableID") in tables}
-    column_names = {cid: row.get("ExplicitName") or row.get("InferredName") or "" for cid, row in columns.items()}
-    format_strings = {row["ID"]: row.get("Expression") for row in _rows(db, "FormatStringDefinition")}
+    column_names = {
+        cid: row.get("ExplicitName") or row.get("InferredName") or ""
+        for cid, row in columns.items()
+    }
+    format_strings = {
+        row["ID"]: row.get("Expression") for row in _rows(db, "FormatStringDefinition")
+    }
     expressions = {row["ID"]: row for row in _rows(db, "Expression")}
     data_sources = {row["ID"]: row for row in _rows(db, "DataSource")}
     # Annotations matter beyond show: Tabular Editor's Best Practice Analyzer reads its "ignore
@@ -530,7 +584,11 @@ def statistics_from_metadata(
             continue
         column = ColumnStatistics(table, name)
         dictionary, data, hierarchy = (sizes or {}).get((table, name), (0, 0, 0))
-        column.dictionary_size, column.data_size, column.hierarchy_size = dictionary, data, hierarchy
+        column.dictionary_size, column.data_size, column.hierarchy_size = (
+            dictionary,
+            data,
+            hierarchy,
+        )
         # DictionaryStorage.Type 1 = a hash dictionary (DistinctStates is a count); 2 = value
         # encoding (DistinctStates is a value range: "Invoice Key" 757 393 on 729 479 rows)
         encoding = (dictionaries.get(column_storage.get("ID")) or {}).get("Type")
@@ -541,7 +599,9 @@ def statistics_from_metadata(
     if sizes:
         for (table, _), (dictionary, data, hierarchy) in sizes.items():
             if table in stats.tables:
-                stats.table_sizes[table] = stats.table_sizes.get(table, 0) + dictionary + data + hierarchy
+                stats.table_sizes[table] = (
+                    stats.table_sizes.get(table, 0) + dictionary + data + hierarchy
+                )
     for row in _rows(db, "Measure"):
         table = tables.get(row.get("TableID"))
         type_name = MEASURE_TYPE_NAMES.get(row.get("DataType"))
