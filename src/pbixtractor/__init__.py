@@ -8,7 +8,7 @@ A tool for extracting and documenting Power BI reports with support for:
 - Excel output with color-coded DAX formulas
 """
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 # How to install the [ui] extra (the web UI; msal for the browser sign-in) at this version:
 # pbixtractor is not on PyPI, so every install hint points at the git repository

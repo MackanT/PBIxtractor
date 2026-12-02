@@ -300,6 +300,12 @@ src/pbixtractor/
                     (Documentation.visual_titles from extractors.visual_title(): vcObjects /
                     visualContainerObjects title.text, "fx: T[F]" when bound); lineage labels use
                     it ("Card: Revenue YTD") instead of the field names.
+                    Model tables and partitions: connector + source_objects (the labels, as
+                    before) and source_locations (2.2.0, spec source-locations SL-3): a list of
+                    SourceLocation.to_dict() {connector, server, database, schema, item, path},
+                    null where unknown; a partition's own, a table's = its partitions',
+                    deduplicated in order. SCHEMA_VERSION is still 2 (keys only added; every
+                    existing key and value unchanged).
   lineage_html.py   write_lineage_html(path, documentation_to_dict(...)) → <name>_lineage.html:
                     one self-contained offline page (vanilla JS + SVG, data embedded as JSON with
                     no "<" at all; _render() inserts the data and the escaped title last, in one
@@ -501,6 +507,27 @@ src/pbixtractor/
                     followed (shared expressions + single-M-partition tables; parameter
                     queries skipped), "Entered data". Partition.source_summary() uses it;
                     parse_model() sets Partition.queries.
+                    source_locations(M, queries=None, name="") (2.2.0, spec source-locations
+                    SL-1/SL-2; m_sources() and source_summary() give what they gave before) →
+                    [SourceLocation] deduplicated in the order found. SourceLocation = frozen
+                    dataclass (connector, server, database, schema, item, path), every part but
+                    connector None when unknown, to_dict(). Server + database: the connector
+                    call's arguments (Sql.Database, Sql.Databases, PostgreSQL.Database,
+                    Oracle.Database, Fabric.Warehouse), each a text literal, else a reference
+                    (bare or #"...") to a query (parameter / shared expression) whose whole value
+                    is a text literal, with or without meta [...] (one level: _text_value), else
+                    None; Sql.Databases(server): the database is the first {[Name="..."]} step
+                    on it with Kind "Database" or no Kind; a query that is itself a connector
+                    call (src = Sql.Database(...)) gives its server and database to the queries
+                    navigating it (src{[Schema=..., Item=...]}). Object: Schema/Item → schema +
+                    item; a non-container Name step → item; native SQL (sql_locations()):
+                    "schema.table" → schema + item, "db.schema.table" → its own database too,
+                    "table" → item. Files and web sources (Excel.Workbook / Csv.Document /
+                    Json.Document over File.Contents or Web.Contents, SharePoint.*, a bare
+                    Web.Contents) → path, resolved like a server. Never guessed: a source whose
+                    server or object is unknown is still listed with what is known; entered data
+                    and calculated tables give none; Lakehouse.Contents gives its item id, no
+                    server. Partition.source_locations() uses it.
   azure_auth.py     Shared sign-in + REST. msal / msal_extensions (azure-identity brings them;
                     `[ui]` lists them) are imported only inside functions (_sign_in_module:
                     a `ModuleNotFoundError` of SIGN_IN_MODULES (msal / msal_extensions) →
@@ -701,7 +728,11 @@ src/pbixtractor/
                     could not be downloaded are listed per entry ("not_included").
                     Known gap: source names are not database-qualified (Name navigation gives
                     "vw_x", Schema/Item "dbo.vw_x") - cross-model source matching needs server/db
-                    (with 6b).
+                    (with 6b). Since 2.2.0 the documentation JSON's source_locations carries the
+                    server and database of each source (m_sources.source_locations), but the
+                    catalog's matching (entries, shared sources, compare.py, the lineage viewer)
+                    still uses the labels (connector + source_objects); using the locations
+                    there is not built (spec source-locations SL-4).
   web_sources.py    Web UI panels FabricPanel (workspace → report; or scope "Whole workspaces":
                     multi-select + "Also find their reports in my other workspaces") and
                     DevOpsPanel (org → project → repo → branch → report → version/commit; or scope
@@ -822,6 +853,13 @@ src/pbixtractor/
                     (tables, columns,
                     measures, hierarchies+levels, partitions incl. Direct Lake entity, relationships
                     with cardinality/direction/active, shared expressions, roles/RLS).
+                    Partition.source_summary() → (connector, source objects) labels and
+                    Partition.source_locations() (2.2.0) → [SourceLocation]: an M partition =
+                    m_sources.source_locations(expression, queries, table); a Direct Lake entity
+                    = connector "Direct Lake" with its schema + item, no server or database
+                    (Direct Lake is out of scope); a legacy "query" partition =
+                    m_sources.sql_locations(SQL, "SQL query") (no server); calculated tables and
+                    policy ranges = none.
                     For the BPA also: annotations (dict) on model/tables/columns/measures/
                     hierarchies/partitions/relationships/roles/expressions, Column
                     is_available_in_mdx / alternate_of, Level/Partition/Role description,
@@ -1128,6 +1166,12 @@ tag. pyproject.toml and `__init__.__version__` both carry the version (keep them
 `pbixtractor[ui]` the app (the web UI; the browser sign-in and accounts work in both, since
 azure-identity brings msal); the licence field is the SPDX `license = "MIT"`. Not on PyPI:
 install from `git+https://github.com/MackanT/PBIxtractor@v<version>` (README, UI_EXTRA_INSTALL).
+**2.2.0** is the source locations (spec source-locations): m_sources.source_locations /
+Partition.source_locations and `source_locations` (server, database, schema, item, path) on
+each table and partition of the documentation JSON; SCHEMA_VERSION stays 2 (keys only added),
+and the workbooks, documentation.tsv, the lineage viewer and the catalog are unchanged. The
+version is in pyproject.toml, `__init__.__version__` and uv.lock's own entry; the README's
+install lines pin `@v2.2.0`.
 
 Open, by owner priority:
 - **Catalog step 2 (owner, 2026-10-06), built 2026-10-06** (batch.py; automated tests only so
@@ -1166,7 +1210,9 @@ Open, by owner priority:
   with an Entra token (`azure-identity` + `mssql-python` or `pyodbc` + ODBC Driver 18), read
   `sys.sql_modules` / `sys.sql_expression_dependencies`, parse with `sqlglot.lineage` → view →
   base table/column edges + a "sources" sheet. Read-only account with VIEW DEFINITION suffices.
-  Source names are not database-qualified yet (needed for cross-model matching).
+  The catalog's source names are not database-qualified yet (needed for cross-model matching);
+  the JSON's source_locations (2.2.0) now carries the server and database to match on, but the
+  catalog's matching still uses the labels.
 - Cross-model impact (catalog) after 6b.
 - Excel → lineage viewer links (low). Web UI polish (run history, model tab, JSON search).
 - Not planned: XMLA sizes for service models (reports may live in Pro workspaces).
