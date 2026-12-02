@@ -12,11 +12,19 @@ cache next to it: encrypted by the OS where it can (Windows DPAPI, macOS keychai
 keyring), else a plain file readable only by the user. One login gives tokens for every API
 (the refresh token is multi-resource), so Fabric and DevOps do not ask twice. A service
 principal in the environment replaces all of this (servers, containers: never a browser).
+
+The browser sign-in and the accounts' tokens need msal and msal-extensions. azure-identity
+depends on both, so the library install has them too; the [ui] extra lists them as well. They
+are imported only where used, so the rest - ApiError, RestClient, the scopes, a service
+principal or a credential passed in - works without them; where one is missing, a sign-in
+raises ApiError naming UI_EXTRA_INSTALL (the extra from the git repository at this version:
+pbixtractor is not on PyPI).
 """
 
 import base64
 import contextlib
 import email.utils
+import importlib
 import json
 import logging
 import os
@@ -30,6 +38,8 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Callable, Optional
 
+from . import UI_EXTRA_INSTALL
+
 FABRIC_SCOPE = "https://api.fabric.microsoft.com/.default"
 DEVOPS_SCOPE = "499b84ac-1321-427f-aa17-267ca6975798/.default"  # Azure DevOps resource id
 POWERBI_SCOPE = "https://analysis.windows.net/powerbi/api/.default"
@@ -42,6 +52,7 @@ LOGIN_TIMEOUT = 180  # seconds the browser sign-in may take
 CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46"  # azure-identity's developer sign-on id
 AUTHORITY_HOST = "https://login.microsoftonline.com"
 TENANTS_URL = "https://management.azure.com/tenants?api-version=2022-12-01"
+SIGN_IN_MODULES = ("msal", "msal_extensions")  # missing → ApiError naming UI_EXTRA_INSTALL
 
 logger = logging.getLogger("pbixtractor")
 
@@ -441,17 +452,40 @@ def remove_account(key: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _sign_in_module(name: str):
+    """
+    msal or msal_extensions, imported when the browser sign-in or the token cache needs it.
+    Both come with azure-identity (and the [ui] extra); this is the safety net for an install
+    without them.
+
+    Args:
+        name: "msal" or "msal_extensions"
+
+    Returns:
+        The module
+
+    Raises:
+        ApiError: It is not installed (a ModuleNotFoundError of msal or msal_extensions; the
+            message names the extra to install)
+        ImportError: Any other import error, e.g. "cannot import name X from 'msal'" (installed
+            but broken: its own traceback)
+    """
+    try:
+        return importlib.import_module(name)
+    except ModuleNotFoundError as error:
+        if error.name not in SIGN_IN_MODULES:
+            raise
+        raise ApiError(f"The browser sign-in needs {error.name}: {UI_EXTRA_INSTALL}") from None
+
+
 def _encrypted_persistence(path: Path):
     """OS-encrypted token storage; raises where the OS (or its Python bindings) cannot."""
-    from msal_extensions import build_encrypted_persistence
-
-    return build_encrypted_persistence(str(path))
+    return _sign_in_module("msal_extensions").build_encrypted_persistence(str(path))
 
 
 def _persistence(path: Path):
     """Encrypted storage when possible, else a plain file readable only by the user (0600)."""
-    from msal_extensions import FilePersistence
-
+    extensions = _sign_in_module("msal_extensions")
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
         return _encrypted_persistence(path)
@@ -461,18 +495,18 @@ def _persistence(path: Path):
         os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
     if os.name == "posix":
         os.chmod(path, 0o600)
-    return FilePersistence(str(path))
+    return extensions.FilePersistence(str(path))
 
 
 def _token_cache():
     """(the persisted MSAL token cache in AUTH_DIR, whether it is encrypted)."""
-    from msal_extensions import PersistedTokenCache
-
+    extensions = _sign_in_module("msal_extensions")
     path = AUTH_DIR / TOKEN_CACHE_FILE
     with _apps_lock:
         if path not in _caches:
             persistence = _persistence(path)
-            _caches[path] = (PersistedTokenCache(persistence), bool(persistence.is_encrypted))
+            cache = extensions.PersistedTokenCache(persistence)
+            _caches[path] = (cache, bool(persistence.is_encrypted))
         return _caches[path]
 
 
@@ -522,8 +556,7 @@ def _drop_new_tokens(home_account_id: str, who: str) -> None:
 
 def _new_app(authority: str, token_cache):
     """An MSAL public client for one tenant authority (tests replace this)."""
-    import msal
-
+    msal = _sign_in_module("msal")
     return msal.PublicClientApplication(CLIENT_ID, authority=authority, token_cache=token_cache)
 
 
@@ -558,8 +591,7 @@ def _msal_error(result: Optional[dict]) -> str:
 def _sign_in(app, scopes, prompt=None, login_hint=None, claims=None, timeout=LOGIN_TIMEOUT) -> dict:
     """One browser sign-in (never two at once; sign_in_in_progress() meanwhile); MSAL's
     result with an access token."""
-    from msal import BrowserInteractionTimeoutError
-
+    timeout_error = _sign_in_module("msal").BrowserInteractionTimeoutError
     _require_browser()
     with _sign_in_running(), _login_lock:
         try:
@@ -570,7 +602,7 @@ def _sign_in(app, scopes, prompt=None, login_hint=None, claims=None, timeout=LOG
                 claims_challenge=claims,
                 timeout=timeout,
             )
-        except BrowserInteractionTimeoutError:
+        except timeout_error:
             raise ApiError(f"Sign-in failed: not completed within {timeout:g} s") from None
         except ApiError:
             raise

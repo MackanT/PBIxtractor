@@ -397,3 +397,72 @@ def test_help_mentions_no_tabular_editor(capsys, command):
         main(command + ["--help"])
     text = capsys.readouterr().out
     assert "tabular" not in text.lower() and "desktop" not in text.lower()
+
+
+# ---------------------------------------------------------------- a credential passed in
+
+
+def _service_run(sample, monkeypatch, credential):
+    """
+    A run on a model downloaded from Fabric (its fabric_source.json next to the report, so the
+    service statistics start), with the statistics queries faked: no network, no token.
+
+    Returns:
+        (the credential of each FabricClient made, the credential each query's Power BI client
+        uses, the get_credential() calls)
+    """
+    from pbixtractor import azure_auth
+    from pbixtractor.fabric import FabricClient
+
+    from .test_fabric import SERVICE_ROWS
+
+    (sample / "Sample.fabric_source.json").write_text(json.dumps({"semantic_model": {
+        "workspace_id": "ws-1", "id": "model-1", "name": "Sample Model"}}), encoding="utf-8")
+    made, used, signed_in = [], [], []
+    real_init = FabricClient.__init__
+
+    def init(client, credential=None, **kwargs):
+        made.append(credential)
+        real_init(client, credential, **kwargs)
+
+    def execute_query(client, workspace_id, model_id, dax):
+        assert (workspace_id, model_id) == ("ws-1", "model-1")
+        used.append(client.powerbi._resolve_credential())
+        return next(rows for marker, rows in SERVICE_ROWS.items() if marker in dax)
+
+    def get_credential(tenant_id=None):
+        signed_in.append(tenant_id)
+        return "the signed-in account"
+
+    monkeypatch.setattr(FabricClient, "__init__", init)
+    monkeypatch.setattr(FabricClient, "execute_query", execute_query)
+    monkeypatch.setattr(azure_auth, "get_credential", get_credential)
+    result = run_extraction(ExtractionOptions(
+        report_path=sample / "Sample.pbix", model_path=sample / "Sample.bim",
+        output_dir=sample / "out", write_log_file=False, credential=credential,
+    ))  # fmt: skip
+    assert result.ok, result.message
+    assert "Power BI service" not in result.logs  # no failed statistics query
+    sales = next(t for t in result.report_json["model"]["tables"] if t["name"] == "Sales")
+    assert sales["rows"] == 1000  # the service's statistics reached the run
+    return made, used, signed_in
+
+
+def test_a_credential_passed_in_is_used_for_the_service_statistics(sample, monkeypatch):
+    """S-10: a library caller's credential (a server's own) is the one the statistics client
+    uses; the account sign-in (get_credential) is never asked."""
+    from .test_fabric import _Credential
+
+    credential = _Credential()
+    made, used, signed_in = _service_run(sample, monkeypatch, credential)
+    assert made == [credential]  # the only service client of the run
+    assert used == [credential, credential]  # row counts and distinct values
+    assert signed_in == []
+
+
+def test_without_a_credential_the_statistics_client_signs_in_as_before(sample, monkeypatch):
+    """None: today's path - the client is built without a credential and gets get_credential()."""
+    made, used, signed_in = _service_run(sample, monkeypatch, None)
+    assert made == [None]
+    assert used == ["the signed-in account"] * 2
+    assert signed_in == [None]  # once: the client keeps it for both queries

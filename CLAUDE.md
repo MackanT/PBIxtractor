@@ -14,7 +14,22 @@ Owner reviews and commits everything — **never run `git commit` / `git push`**
 ## Stack
 - Python ≥3.11, packaged with `uv` (src-layout, setuptools backend), version in
   `pyproject.toml` **and** `src/pbixtractor/__init__.py` (keep in sync)
-- NiceGUI (>=3.0) web UI on http://localhost:8081 (`web_ui.py`, default).
+- Two installs (2.1.0, the core/UI split): a plain `pbixtractor` is the library - pandas,
+  xlsxwriter, matplotlib, networkx, pyyaml, pydantic, sqlglot, azure-identity, pbixray, regex -
+  and runs `extract`, Fabric / DevOps with a service principal or a credential passed in;
+  `pbixtractor[ui]` adds nicegui and fastapi (the web UI) and lists msal and msal-extensions
+  (the browser sign-in, the accounts); `dev` = `[ui]` + the test/lint tools. Only web_ui,
+  web_rules, web_sources, web_config and theme import NiceGUI/FastAPI, and azure_auth imports
+  msal only inside functions: tests/test_core_boundary.py blocks the `[ui]` modules in a
+  subprocess and checks that every other module imports, `extract` works and the web UI /
+  `account` print cli.UI_EXTRA_MESSAGE (exit 2). azure-identity itself depends on msal +
+  msal-extensions, so a library install still has them (the browser sign-in and `account` work
+  there; the message for them is only a safety net, spec core-split S-8). Not on PyPI (S-9):
+  every install hint uses the git URL, `pbixtractor.UI_EXTRA_INSTALL` in `__init__.py` =
+  `pip install "pbixtractor[ui] @ git+https://github.com/MackanT/PBIxtractor@v<__version__>"`,
+  defined once (cli.UI_EXTRA_MESSAGE and azure_auth's ApiError are built from it; never the bare
+  `pip install "pbixtractor[ui]"`, which would reach PyPI).
+- NiceGUI (>=3.0, `[ui]`) web UI on http://localhost:8081 (`web_ui.py`, default).
   The DearPyGUI desktop UI (extractor.py, --ui/--test) was removed on 2026-09-29.
 - pandas, xlsxwriter (rich-text cells), networkx + matplotlib (relationship PNG)
 - pydantic for row models (the jsonpath-ng dependency was removed 2026-09-30: nothing used it)
@@ -32,8 +47,9 @@ Owner reviews and commits everything — **never run `git commit` / `git push`**
   steps are in tools/compare_tabular_editor.py's docstring), via tabular_editor.py: used by
   tools/compare_tabular_editor.py and the tests marked `tabular_editor` (skipped when TE is not
   found), never by the program.
-- sqlglot (native SQL in partitions), msal + msal-extensions (Fabric / DevOps browser sign-in,
-  account list, token cache), azure-identity (only EnvironmentCredential: a service principal)
+- sqlglot (native SQL in partitions), msal + msal-extensions (listed in `[ui]`, brought by
+  azure-identity anyway: Fabric / DevOps browser sign-in, account list, token cache),
+  azure-identity (only EnvironmentCredential: a service principal)
 
 ## Running
 Machine-specific notes (working clone, real test reports, what was verified on which report)
@@ -46,7 +62,8 @@ uv run --frozen pbixtractor web --port 8090 --no-browser
 uv run --frozen pbixtractor extract "C:\...\Sales.pbix" [--model X.bim] [-o out]
 uv run --frozen --extra dev pytest -q   # tests (`--with pytest` does NOT work here: å in path)
 .venv\Scripts\python.exe -m pytest -q -m "not tabular_editor"   # without the slow real-TE tests
-# Plain `uv sync` removes pytest/ruff from the venv: always `uv sync --extra dev`
+# Plain `uv sync` installs only the library (no web UI, pytest or ruff): always
+# `uv sync --extra dev` (dev includes the `[ui]` extra)
 
 # Optional smoke test against a real report kept outside the repo (never commit client data)
 $env:PBIXTRACTOR_SAMPLE_PBIX = "C:\...\<real report>.pbix"
@@ -108,6 +125,13 @@ src/pbixtractor/
                     accepted); top-level `pbixtractor --version` prints the program version.
                     Fetch errors (ApiError/ValueError/OSError) → "ERROR: ..." + exit 1; anything
                     else keeps its traceback on purpose (a bug).
+                    Without the `[ui]` extra: no command / `web` (and `account` where msal is
+                    missing) print UI_EXTRA_MESSAGE on stderr + exit 2 (ui_extra_missing():
+                    only a `ModuleNotFoundError` of UI_EXTRA_MODULES (its name exactly); any
+                    other import error, e.g. "cannot import name X from 'nicegui'" (installed
+                    but broken), keeps its traceback). UI_EXTRA_MESSAGE = "This needs the web
+                    UI and browser sign-in parts: <UI_EXTRA_INSTALL>" (the git URL at
+                    v<__version__>).
                     Old options, hidden (help=argparse.SUPPRESS), still accepted: extract
                     --no-tabular-editor / --tabular-editor-tsv, catalog add --no-tabular-editor;
                     each prints "Note: <pipeline.TABULAR_EDITOR_NOTE>." on stderr, changes
@@ -121,7 +145,10 @@ src/pbixtractor/
                     Steps: model → exact DAX dependencies (dax_parser.model_dependencies,
                     always; a crash = a bug → warning + None = text matching) → statistics
                     (the service's when service_model / fabric_source.json apply, else the
-                    .pbix's, else none; measure data types from the .pbix metadata) → Python BPA
+                    .pbix's, else none; measure data types from the .pbix metadata; the service
+                    queries use FabricClient(credential=ExtractionOptions.credential), an object
+                    with get_token(scope) - None = read_service_statistics' own client, i.e.
+                    get_credential(); it is the only service client a run builds) → Python BPA
                     (bpa.run_bpa on every run, using those statistics, plus
                     the custom rules of ExtractionOptions.bpa_rules (None = bpa_custom.
                     USER_RULES_PATH if it exists; a given file that is missing → warning; each
@@ -474,7 +501,14 @@ src/pbixtractor/
                     followed (shared expressions + single-M-partition tables; parameter
                     queries skipped), "Entered data". Partition.source_summary() uses it;
                     parse_model() sets Partition.queries.
-  azure_auth.py     Shared sign-in + REST. Accounts (no Azure CLI): MSAL PublicClientApplication
+  azure_auth.py     Shared sign-in + REST. msal / msal_extensions (azure-identity brings them;
+                    `[ui]` lists them) are imported only inside functions (_sign_in_module:
+                    a `ModuleNotFoundError` of SIGN_IN_MODULES (msal / msal_extensions) →
+                    ApiError "The browser sign-in needs <name>: <UI_EXTRA_INSTALL>", the git
+                    URL at v<__version__>, imported from the package; any other import error
+                    propagates with its traceback), so ApiError, RestClient, the scopes and
+                    AUTH_DIR work without them.
+                    Accounts (no Azure CLI): MSAL PublicClientApplication
                     (client id 04b07795-..., one app per tenant authority, one shared token
                     cache) - add_account(tenant, timeout, on_warning) = browser sign-in for
                     FABRIC_SCOPE with the account picker (LOGIN_TIMEOUT 180 s), then an ARM
@@ -624,7 +658,9 @@ src/pbixtractor/
                     model with all its reports in the searched workspaces; skipped with a reason:
                     paginated reports, models without a report, models in workspaces you cannot
                     open, unlistable workspaces. run_batch(jobs, BatchSettings(output_root,
-                    catalog_dir, ...), progress, on_log, on_outcome, should_stop): per model
+                    catalog_dir, ..., credential), progress, on_log, on_outcome, should_stop)
+                    (BatchSettings.credential → each run's ExtractionOptions.credential, the
+                    service statistics; the jobs' downloads keep their own clients): per model
                     job.prepare() (downloads) + run_extraction into <root>/<name> (one report: its
                     name; several: the model's; duplicates "(<workspace>)" / "(2)"), always added
                     to the catalog; a failure never stops the rest; should_stop between models.
@@ -1087,8 +1123,11 @@ automated tests only, real-tenant checks pending.
 Versioning: **2.0.0** is the v2 line (`ft_v2`, with the viewer work of `feat/viewer-improvements`)
 merged into `main` and tagged `v2.0.0` by the owner (decided 2026-10-06, released 2026-12). Earlier
 tags: only `v2.0.0b1`; `v0.3.0` never existed, so the data-platform pin below must move to a real
-tag. pyproject.toml and `__init__.__version__` both carry the version (keep them equal). Next:
-the core/UI split (2.1.0), after which the web UI needs the `[ui]` extra.
+tag. pyproject.toml and `__init__.__version__` both carry the version (keep them equal).
+**2.1.0** is the core/UI split (spec core-split): a plain `pbixtractor` is the library,
+`pbixtractor[ui]` the app (the web UI; the browser sign-in and accounts work in both, since
+azure-identity brings msal); the licence field is the SPDX `license = "MIT"`. Not on PyPI:
+install from `git+https://github.com/MackanT/PBIxtractor@v<version>` (README, UI_EXTRA_INSTALL).
 
 Open, by owner priority:
 - **Catalog step 2 (owner, 2026-10-06), built 2026-10-06** (batch.py; automated tests only so
@@ -1117,8 +1156,10 @@ Open, by owner priority:
   the file routes (403, fails closed), azure_auth uses EnvironmentCredential when a service
   principal is in the environment (never a browser then), version 0.3.0. data-platform side:
   branch `feat/powerbi-docs` created via the GitHub API (owner opens the PR/merges); it pins
-  `pbixtractor @ git+...@v0.3.0`, a tag that never existed: it must move to `v2.0.0` or later, and
-  to `pbixtractor[ui]` from 2.1.0 on (see Versioning). Earlier plan note: integration in data-platform
+  `pbixtractor @ git+...@v0.3.0`, a tag that never existed: when the owner wires it, it must become
+  `pbixtractor[ui] @ git+https://github.com/MackanT/PBIxtractor@v2.1.0` (a plain `pbixtractor`
+  has no web UI from 2.1.0 on; an accepted break, nothing is edited there from this repo; see
+  Versioning). Earlier plan note: integration in data-platform
   (git dependency pinned to a tag + one nav section) - done there, not from here. Later: restyle
   the generated lineage/catalog HTML pages; logo/about page (logo_large.png kept for it).
 - 6b database lineage (lower): connect to Azure SQL / Fabric Warehouse / Lakehouse SQL endpoint
@@ -1177,6 +1218,10 @@ pipeline and CLI on the anonymised sample data.
 
 ## Conventions
 - black/ruff, line length 100, py311 target. Google-style docstrings with Args/Returns.
+  The code is not black-formatted yet (black 24.10 to 26 each want to reformat about 49 files at
+  `v2.0.0`; spec core-split S-7): a formatting-only PR (black 26 over src and tests, its commit
+  in `.git-blame-ignore-revs`) follows 2.1.0. Until then a black check passes when it lists no
+  file beyond `main`'s (so a new file, or one black accepts today, must stay black-clean).
 - New config belongs in `data/data.yaml`, not in Python constants.
 - Don't commit anything in `output/` or `Input/` (both gitignored; regression config and
   baselines live there and may contain client data).

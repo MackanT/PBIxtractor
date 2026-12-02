@@ -20,6 +20,7 @@ from pbixtractor.batch import (
 from pbixtractor.catalog import list_entries
 from pbixtractor.cli import main
 from pbixtractor.fabric import FabricClient, FabricError, fetch_model_reports
+from pbixtractor.service_stats import ServiceModel
 
 from .sample_layout import write_sample_pbix
 from .test_fabric import SERVICE_ROWS, _Credential, _model_parts, _report_parts
@@ -243,6 +244,34 @@ def test_same_names_get_their_own_folders(files):
 
     outcomes = run_batch([job("WS 1"), job("WS 2"), job("")], BatchSettings(files / "out", files / "cat", **SETTINGS))
     assert [o.options.output_dir.name for o in outcomes] == ["Sales", "Sales (WS 2)", "Sales (2)"]
+
+
+def test_a_credential_in_the_settings_reaches_each_run(files, monkeypatch):
+    """S-10: BatchSettings.credential goes into every model's run options, so each run's service
+    statistics use it; the account sign-in (get_credential) is never asked."""
+    from pbixtractor import azure_auth
+
+    def signed_in(tenant_id=None):
+        pytest.fail("get_credential was asked")
+
+    def execute_query(client, workspace_id, model_id, dax):  # faked: no network, no token
+        used.append((model_id, client.powerbi._resolve_credential()))
+        return next(rows for marker, rows in SERVICE_ROWS.items() if marker in dax)
+
+    def job(name):
+        published = ServiceModel("ws-1", f"model-{name}")
+        return BatchJob(name, [name], "Fabric", lambda say: Prepared(
+            [files / f"{name}.pbix"], files / f"{name}.bim", service_model=published))
+
+    used, credential = [], _Credential()
+    monkeypatch.setattr(azure_auth, "get_credential", signed_in)
+    monkeypatch.setattr(FabricClient, "execute_query", execute_query)
+    outcomes = run_batch([job("A"), job("B")], BatchSettings(files / "out", files / "catalog",
+                                                             credential=credential))
+    assert [o.ok for o in outcomes] == [True, True], [o.message for o in outcomes]
+    assert [o.options.credential for o in outcomes] == [credential, credential]
+    # Row counts and distinct values of each model, all with the settings' credential
+    assert used == [(m, credential) for m in ("model-A", "model-A", "model-B", "model-B")]
 
 
 def test_a_fabric_workspace_is_documented_model_by_model(tmp_path):

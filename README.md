@@ -31,7 +31,7 @@ offline HTML lineage viewer, with:
 git clone https://github.com/MackanT/PBIxtractor.git
 cd PBIxtractor
 
-# Create the environment (with the test/lint tools)
+# Create the environment (with the web UI and the test/lint tools)
 uv sync --extra dev
 uv run --frozen pbixtractor
 ```
@@ -39,8 +39,20 @@ uv run --frozen pbixtractor
 ### Using pip
 
 ```powershell
-pip install -e .
+# the app (with the web UI)
+pip install "pbixtractor[ui] @ git+https://github.com/MackanT/PBIxtractor@v2.1.0"
+# the library only
+pip install "pbixtractor @ git+https://github.com/MackanT/PBIxtractor@v2.1.0"
 ```
+
+PBIxtractor is not on PyPI, so install it from GitHub as above (pin a release tag). From a
+clone, `pip install -e ".[ui]"` (or `pip install -e .` for the library).
+
+The library install documents reports from Python and with `pbixtractor extract`, and reads from
+Fabric and Azure DevOps with a service principal (`AZURE_TENANT_ID`, `AZURE_CLIENT_ID`,
+`AZURE_CLIENT_SECRET`), a credential you pass in, or the browser sign-in. The `[ui]` extra adds
+the web UI (`pbixtractor`, `pbixtractor web`); without it, the web UI says what to install. The
+browser sign-in and `pbixtractor account` work in both installs (azure-identity brings msal).
 
 ## Usage
 

@@ -6,13 +6,14 @@ PBIxtractor adds only its page content and two read-only routes.
 
 ## 1. Add the dependency
 
-Pin a release tag, so a PBIxtractor change never reaches the host unannounced (`<tag>` is the
-release you have tested, e.g. `v2.0.0`; from `v2.1.0` on, install `pbixtractor[ui]` for the web UI):
+Pin a release tag, so a PBIxtractor change never reaches the host unannounced (`v2.1.0` or a
+later release you have tested). The web UI is the `[ui]` extra: from `v2.1.0` on, a plain
+`pbixtractor` is only the library (no NiceGUI).
 
 ```toml
 # pyproject.toml of the host
 dependencies = [
-    "pbixtractor @ git+https://github.com/MackanT/PBIxtractor@<tag>",
+    "pbixtractor[ui] @ git+https://github.com/MackanT/PBIxtractor@v2.1.0",
 ]
 ```
 

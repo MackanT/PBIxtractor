@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from . import bpa_custom
 from .azure_auth import ApiError
@@ -23,6 +23,7 @@ from .constants import DESCRIPT_TAG
 from .dax_parser import model_dependencies
 from .documentation import Documentation, build_documentation
 from .excel_report import write_data_workbook, write_main_workbook
+from .fabric import FabricClient
 from .json_report import documentation_to_dict, write_json_data
 from .lineage_html import write_lineage_html
 from .logger import capture_logs, get_logger
@@ -92,6 +93,9 @@ class ExtractionOptions:
     # Custom model quality rules (bpa_custom.py); None = ~/.pbixtractor/bpa_rules.yaml if it
     # exists. A given file that is missing is a warning.
     bpa_rules: Optional[Path] = None
+    # Token credential (an object with get_token(scope), as FabricClient takes) for the service
+    # statistics, the only service call a run makes; None = azure_auth.get_credential()
+    credential: Optional[Any] = None
 
     def __post_init__(self):
         self.report_path = Path(self.report_path)
@@ -271,8 +275,10 @@ def _service_statistics(model, options: ExtractionOptions, progress):
         and not any(model.partition_mode(p) == "directQuery" for p in table.partitions)
     ]
     progress("Row counts from the Power BI service", 0.47)
+    # A caller's credential (a server's own) is used for the queries; None = get_credential()
+    client = None if options.credential is None else FabricClient(credential=options.credential)
     try:
-        stats = read_service_statistics(service, countable)
+        stats = read_service_statistics(service, countable, client=client)
     except (ApiError, OSError) as e:
         logger.warning(f"Reading statistics from the Power BI service failed: {e}")
         return None

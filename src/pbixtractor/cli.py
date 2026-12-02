@@ -5,19 +5,28 @@
     pbixtractor web --port 8081          # same, with options
     pbixtractor extract Sales.pbix       # document a report from the command line
     pbixtractor account list             # the sign-in accounts for Fabric / Azure DevOps
+
+The web UI needs the [ui] extra; the accounts need msal, which azure-identity brings to the
+library install too. Where a part is not installed they print UI_EXTRA_MESSAGE and exit 2: it
+names UI_EXTRA_INSTALL, the extra from the git repository at this version (pbixtractor is not on
+PyPI). A part that is installed but broken keeps its traceback. Everything else works with the
+library install.
 """
 
 import argparse
+import importlib
 import sys
 from pathlib import Path
 from typing import Callable, Optional
 
-from . import __version__
+from . import UI_EXTRA_INSTALL, __version__
 
 TENANT_HELP = "Entra tenant (id or domain) for the active account; default: the active entry's"
 BPA_RULES_HELP = (
     "custom model quality rules (YAML; default: ~/.pbixtractor/bpa_rules.yaml if it exists)"
 )
+UI_EXTRA_MESSAGE = f"This needs the web UI and browser sign-in parts: {UI_EXTRA_INSTALL}"
+UI_EXTRA_MODULES = ("nicegui", "fastapi", "starlette", "msal", "msal_extensions")
 
 EXAMPLES = """
 Examples:
@@ -773,6 +782,33 @@ def warning_messages(logs: str) -> list[str]:
     ]
 
 
+def ui_extra_missing(*modules: str) -> bool:
+    """
+    Import the [ui] extra's modules a command needs (the web UI, the browser sign-in).
+
+    Args:
+        modules: Module names, e.g. "msal" or "pbixtractor.web_ui"
+
+    Returns:
+        False when they import; True when a module of the extra is not installed (a
+        ModuleNotFoundError of one of UI_EXTRA_MODULES) - then UI_EXTRA_MESSAGE has been printed
+        on stderr
+
+    Raises:
+        ImportError: Any other import error, e.g. "cannot import name X from 'nicegui'" (an
+            installed but broken extra, or a bug: not a missing extra)
+    """
+    try:
+        for module in modules:
+            importlib.import_module(module)
+    except ModuleNotFoundError as error:
+        if error.name not in UI_EXTRA_MODULES:
+            raise
+        print(UI_EXTRA_MESSAGE, file=sys.stderr)
+        return True
+    return False
+
+
 def main(argv: list[str] | None = None) -> None:
     """Main entry point for the `pbixtractor` command."""
     args = build_parser().parse_args(argv)
@@ -786,8 +822,12 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "catalog":
         sys.exit(run_catalog(args))
     if args.command == "account":
+        if ui_extra_missing("msal", "msal_extensions"):
+            sys.exit(2)
         sys.exit(run_account(args))
 
+    if ui_extra_missing("msal", "msal_extensions", "pbixtractor.web_ui"):
+        sys.exit(2)
     from .web_ui import start
 
     start(
