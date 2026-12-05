@@ -10,7 +10,9 @@ Schema version 2 added the report level: "reports", page "report"/"title", bookm
 "report", lineage "report:" nodes; a page node's label is its own title. Model tables and
 partitions also carry "source_locations" (where each source object lives: connector, server,
 database, schema, item, path; null where unknown), added within version 2 since only keys were
-added.
+added. Since 2.3.0, also within version 2: "quality_rules" (how many rules ran, checked or not),
+"quality_not_checked" (the rules the analyzer could not check, each with its reason; both null
+when it did not run) and each role's "members" (as the model names them).
 
     write_json("Report.json", documentation)
 """
@@ -20,6 +22,7 @@ import math
 from typing import Any, Optional
 
 from . import __version__
+from .bpa import rule_by_id
 from .dax import text_dependencies
 from .documentation import (
     Documentation,
@@ -311,7 +314,12 @@ def _model_section(documentation: Documentation) -> dict:
             for r in model.relationships
         ],
         "roles": [
-            {"name": r.name, "permission": r.model_permission or None, "filters": r.table_filters}
+            {
+                "name": r.name,
+                "permission": r.model_permission or None,
+                "filters": r.table_filters,
+                "members": list(r.members),
+            }
             for r in model.roles
         ],
         "expressions": [
@@ -364,6 +372,29 @@ def _quality_section(documentation: Documentation) -> Optional[list[dict]]:
         }
         for v in documentation.bpa_violations
     ]
+
+
+def _not_checked_section(documentation: Documentation) -> Optional[list[dict]]:
+    """
+    The rules the analyzer could not check, each with its reason (as the data workbook's "Rules
+    not checked" block lists them); None when it did not run. A rule that is no built-in rule (a
+    custom one) has its id as its name and no category or severity.
+    """
+    if documentation.bpa_violations is None:
+        return None
+    found = []
+    for rule_id, reason in documentation.bpa_not_checked:
+        rule = rule_by_id(rule_id)
+        found.append(
+            {
+                "rule_id": rule_id,
+                "rule": rule.name if rule is not None else rule_id,
+                "category": (rule.category or None) if rule is not None else None,
+                "severity": (rule.severity or None) if rule is not None else None,
+                "reason": reason,
+            }
+        )
+    return found
 
 
 # ============================================================================
@@ -502,6 +533,10 @@ def documentation_to_dict(documentation: Documentation) -> dict:
             "measures": [_ref(t, n) for t, n in documentation.unused_measures],
         },
         "quality": _quality_section(documentation),
+        "quality_rules": (
+            documentation.bpa_rules if documentation.bpa_violations is not None else None
+        ),
+        "quality_not_checked": _not_checked_section(documentation),
         "lineage": _lineage_section(documentation, dependencies),
     }
 

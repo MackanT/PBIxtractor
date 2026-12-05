@@ -71,6 +71,16 @@ def test_run_extraction(sample):
         for q in quality
     )
     assert result.documentation.bpa_not_checked  # the rules needing statistics
+    # ... and in the JSON (2.3.0): every rule run counted, each one not checked with its reason
+    rules = result.report_json["quality_rules"]
+    assert rules == result.documentation.bpa_rules and rules >= 70
+    not_checked = result.report_json["quality_not_checked"]
+    assert [n["rule_id"] for n in not_checked] == [
+        rule_id for rule_id, _ in result.documentation.bpa_not_checked
+    ]
+    split = next(n for n in not_checked if n["rule_id"] == "SPLIT_DATE_AND_TIME")
+    assert split["rule"].startswith("[") and split["severity"] and split["category"]
+    assert split["reason"] == "needs statistics"
     assert steps == sorted(steps) and steps[-1] == 1.0
     if result.status == "warnings":
         assert result.logs and "log" in result.files

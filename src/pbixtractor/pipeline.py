@@ -17,7 +17,7 @@ from typing import Any, Callable, Optional
 
 from . import bpa_custom
 from .azure_auth import ApiError
-from .bpa import run_bpa
+from .bpa import rule_count, run_bpa
 from .catalog import add_to_catalog
 from .constants import DESCRIPT_TAG
 from .dax_parser import model_dependencies
@@ -226,7 +226,7 @@ def _custom_rules(path: Optional[Path]) -> bpa_custom.RuleFile:
 
 def _best_practice_analyzer(
     model, statistics, progress, rules_file: Optional[Path] = None, dependencies=None
-) -> tuple[Optional[list], list]:
+) -> tuple[Optional[list], list, Optional[int]]:
     """
     The Python Best Practice Analyzer (bpa.py) on every run, plus the custom rules (bpa_custom.py) of rules_file / the user's rule file.
 
@@ -236,8 +236,9 @@ def _best_practice_analyzer(
             crash there only makes the rules that need them "not checked"
 
     Returns:
-        (violations, [(rule ID, reason)] for the rules not checked); violations is None when
-        the analysis itself crashed (a bug: logged as a warning, never a failed run)
+        (violations, [(rule ID, reason)] for the rules not checked, the number of rules run
+        (bpa.rule_count)); violations and the number are None when the analysis itself crashed
+        (a bug: logged as a warning, never a failed run)
     """
     progress("Best Practice Analyzer", 0.48)
     try:
@@ -249,15 +250,16 @@ def _best_practice_analyzer(
             disabled=rules.disabled,
             dependencies=dependencies,
         )
+        count = rule_count(model, custom=rules.rules, disabled=rules.disabled)
     except Exception as e:  # a bug in the engine must not fail the run
         logger.warning(f"Best Practice Analyzer failed: {e!r}")
-        return None, []
+        return None, [], None
     if not_checked:
         logger.debug(
             f"{len(not_checked)} Best Practice Analyzer rule(s) not checked: "
             + "; ".join(f"{rule} ({reason})" for rule, reason in not_checked)
         )
-    return violations, not_checked
+    return violations, not_checked, count
 
 
 def _service_statistics(model, options: ExtractionOptions, progress):
@@ -407,7 +409,7 @@ def _run(options: ExtractionOptions, progress) -> ExtractionResult:
                 (measure.table, measure.name), measure.data_type
             )
 
-    bpa_violations, bpa_not_checked = _best_practice_analyzer(
+    bpa_violations, bpa_not_checked, bpa_rules = _best_practice_analyzer(
         model, live_statistics, progress, options.bpa_rules, exact_dependencies
     )
 
@@ -448,6 +450,7 @@ def _run(options: ExtractionOptions, progress) -> ExtractionResult:
         live_statistics=live_statistics,
         report=report_definition,
         bpa_not_checked=bpa_not_checked,
+        bpa_rules=bpa_rules,
     )
 
     # 4. Output

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import pbixtractor.report_extractor as extractor
+from pbixtractor.bpa import rule_by_id
 from pbixtractor.documentation import build_documentation
 from pbixtractor.json_report import SCHEMA_VERSION, documentation_to_dict, write_json
 from pbixtractor.semantic_model import model_to_dataset, parse_model
@@ -95,6 +96,7 @@ def test_top_level_sections(data):
     assert data["generator"].startswith("pbixtractor ")
     assert set(data) >= {"report", "model", "dependencies", "unused", "quality", "lineage"}
     assert data["quality"] is None  # BPA not run
+    assert data["quality_rules"] is None and data["quality_not_checked"] is None
     assert data["dependencies_exact"] is True
 
 
@@ -170,6 +172,54 @@ def test_model_section(data):
     assert measure["expression"] == "SUM ( Sales[Amount] )"
     assert data["model"]["relationships"][1]["active"] is False
     assert data["model"]["roles"][0]["filters"] == {"Sales": "Sales[Amount] > 0"}
+    assert data["model"]["roles"][0]["members"] == []  # none in the sample model
+
+
+def test_role_members():
+    bim = copy.deepcopy(BIM)
+    bim["model"]["roles"][0]["members"] = [
+        {"memberName": "sales@example.com"},
+        {"memberName": "Sales team"},
+    ]
+    data = _documentation_dict(bim)
+    assert data["model"]["roles"][0]["members"] == ["sales@example.com", "Sales team"]
+
+
+def test_rules_not_checked():
+    folder = Path(tempfile.mkdtemp())
+    write_sample_pbix(folder / "Sample.pbix")
+    report = extractor.ReportExtractor(str(folder), "Sample.pbix")
+    report.extract()
+    model = parse_model(BIM)
+    documentation = build_documentation(
+        report_items=report.result,
+        report_filters=report.filters,
+        model=model,
+        dataset=model_to_dataset(model),
+        report_name="Sample",
+        description_tag="////",
+        visual_mapper=extractor.visual_mapper,
+        visual_types=extractor.visual_type_list,
+        logger=logging.getLogger("test"),
+        exact_dependencies=DEPENDENCIES,
+        report=report.report,
+        bpa_violations=[],
+        bpa_not_checked=[("SPLIT_DATE_AND_TIME", "needs statistics"), ("MY_RULE", "error: x")],
+        bpa_rules=72,
+    )
+    data = documentation_to_dict(documentation)
+    assert data["quality"] == [] and data["quality_rules"] == 72
+    split, custom = data["quality_not_checked"]
+    assert split["rule_id"] == "SPLIT_DATE_AND_TIME" and split["reason"] == "needs statistics"
+    assert split["rule"] == rule_by_id("SPLIT_DATE_AND_TIME").name
+    assert split["category"] and split["severity"]
+    assert custom == {
+        "rule_id": "MY_RULE",
+        "rule": "MY_RULE",
+        "category": None,
+        "severity": None,
+        "reason": "error: x",
+    }
 
 
 def _location(connector, server=None, database=None, schema=None, item=None, path=None):

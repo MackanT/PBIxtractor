@@ -15,6 +15,7 @@ from pbixtractor.bpa import (
     rule_by_id,
     run_bpa,
 )
+from pbixtractor.bpa_custom import rule_from_dict
 from pbixtractor.model_sheets import bpa_by_object, bpa_cell, not_checked_rows
 from pbixtractor.pipeline import ExtractionOptions, run_extraction
 from pbixtractor.semantic_model import parse_model
@@ -71,6 +72,16 @@ def db(tables, relationships=(), level=1567, **model):
         "compatibilityLevel": level,
         "model": {"tables": list(tables), "relationships": list(relationships), **model},
     }
+
+
+# A valid custom rule, for counting
+CUSTOM = {
+    "id": "MEASURES_NAMED_TOTAL",
+    "name": "Measures named Total",
+    "severity": "Low",
+    "scope": "Measure",
+    "conditions": [{"property": "name", "op": "equals", "value": "Total"}],
+}
 
 
 def fact_dim(rel_extra=None, fact_column=None, dim_column=None, **model):
@@ -1069,6 +1080,43 @@ def test_rules_above_the_model_compatibility_level_are_skipped(tmp_path):
     database["compatibilityLevel"] = 1600
     violations, _ = run_bpa(parse_model(database), rules_path=rules_file)
     assert [v.object_name for v in violations] == ["'T'[A]"]
+
+
+def test_rule_count_counts_what_run_bpa_runs(tmp_path):
+    rules = json.loads(bpa.DEFAULT_BPA_RULES.read_bytes().decode("utf-8-sig"))
+    by_id = {r["ID"]: r for r in rules}
+    chosen = [
+        by_id["AVOID_FLOATING_POINT_DATA_TYPES"],  # checked
+        {**by_id["SPLIT_DATE_AND_TIME"]},  # not checked: needs statistics
+        {**by_id["NUMERIC_COLUMN_SUMMARIZE_BY"], "CompatibilityLevel": 1600},  # above the level
+        by_id["DATECOLUMN_FORMATSTRING"],  # ignored by the model
+        by_id["INTEGER_FORMATTING"],  # switched off
+    ]
+    rules_file = tmp_path / "rules.json"
+    rules_file.write_text(json.dumps(chosen), encoding="utf-8")
+    database = db(
+        [table("T", [col("A", "double")])],
+        level=1500,
+        annotations=ignore("DATECOLUMN_FORMATSTRING"),
+    )
+    model = parse_model(database)
+    disabled = ["integer_formatting"]  # ids ignoring case, as run_bpa takes them
+
+    assert bpa.rule_count(model, rules_path=rules_file, disabled=disabled) == 2
+    custom = [rule_from_dict(CUSTOM)]
+    assert bpa.rule_count(model, rules_path=rules_file, custom=custom, disabled=disabled) == 3
+    _, not_checked = run_bpa(model, rules_path=rules_file, disabled=disabled)
+    assert [rule_id for rule_id, _ in not_checked] == ["SPLIT_DATE_AND_TIME"]
+
+    database["compatibilityLevel"] = 1600
+    assert bpa.rule_count(parse_model(database), rules_path=rules_file, disabled=disabled) == 3
+
+
+def test_rule_count_of_the_standard_rules():
+    model = parse_model(fact_dim())
+    assert bpa.rule_count(model) == sum(
+        1 for rule in load_rules() if rule.compatibility_level <= model.compatibility_level
+    )
 
 
 def test_a_raising_check_goes_to_not_checked_with_a_warning(monkeypatch, caplog):

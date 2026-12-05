@@ -44,6 +44,7 @@ __all__ = [
     "SEVERITIES",
     "load_rules",
     "rule_by_id",
+    "rule_count",
     "run_bpa",
 ]
 
@@ -1414,6 +1415,59 @@ def rule_findings(
     ]
 
 
+# Why run_bpa leaves a built-in rule out altogether: neither a finding nor "not checked"
+SWITCHED_OFF, IGNORED_BY_MODEL, ABOVE_LEVEL = "switched off", "ignored by the model", "above level"
+
+
+def _left_out(
+    rule: BpaRule, level: int, switched_off: set[str], model_ignored: set[str]
+) -> Optional[str]:
+    """
+    Why run_bpa leaves a built-in rule out altogether, or None when it checks it (or reports it
+    "not checked"): switched off, listed in the model's ignore annotation (dropped before
+    anything is checked), or above the model's compatibility level (as Tabular Editor does).
+    """
+    if rule.id.upper() in switched_off:
+        return SWITCHED_OFF
+    if rule.id.upper() in model_ignored:
+        return IGNORED_BY_MODEL
+    if level and rule.compatibility_level > level:
+        return ABOVE_LEVEL
+    return None
+
+
+def rule_count(
+    model: SemanticModel,
+    rules_path: Path = DEFAULT_BPA_RULES,
+    custom: Optional[list[CustomRule]] = None,
+    disabled: tuple[str, ...] | list[str] = (),
+) -> int:
+    """
+    How many rules run_bpa() runs on the model with the same arguments: each one either checked
+    (with or without findings) or "not checked". The built-in rules it does not leave out
+    (switched off, ignored by the model's annotation, above its compatibility level), plus every
+    custom rule (an ignore annotation only drops a custom rule's findings).
+
+    Args:
+        model: Model from semantic_model.read_model()
+        rules_path: Rules file (default: Microsoft's standard rules)
+        custom: Custom rules, as given to run_bpa()
+        disabled: Built-in rule ids switched off, as given to run_bpa()
+
+    Returns:
+        The number of rules
+    """
+    level = model.compatibility_level or 0
+    switched_off = {rule_id.upper() for rule_id in disabled}
+    model_ignored = _ignored_rules(model.annotations)
+    built_in = sum(
+        1
+        for rule in load_rules(rules_path)
+        if _left_out(rule, level, switched_off, model_ignored) is None
+    )
+    return built_in + len(custom or ())
+
+
 def run_bpa(
     model: SemanticModel,
     statistics: Optional[LiveStatistics] = None,
@@ -1452,13 +1506,13 @@ def run_bpa(
     violations: list[BpaViolation] = []
     not_checked: list[tuple[str, str]] = []
     for rule in load_rules(rules_path):
-        if rule.id.upper() in switched_off or rule.id.upper() in model_ignored:
-            continue  # the model's ignore list drops a rule before anything is checked
-        if level and rule.compatibility_level > level:
-            logger.debug(
-                f"BPA rule {rule.id} skipped: needs compatibility level "
-                f"{rule.compatibility_level}"
-            )
+        left_out = _left_out(rule, level, switched_off, model_ignored)
+        if left_out is not None:
+            if left_out == ABOVE_LEVEL:
+                logger.debug(
+                    f"BPA rule {rule.id} skipped: needs compatibility level "
+                    f"{rule.compatibility_level}"
+                )
             continue
         function = CHECKS.get(rule.id)
         if function is None:

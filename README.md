@@ -40,9 +40,9 @@ uv run --frozen pbixtractor
 
 ```powershell
 # the app (with the web UI)
-pip install "pbixtractor[ui] @ git+https://github.com/MackanT/PBIxtractor@v2.2.0"
+pip install "pbixtractor[ui] @ git+https://github.com/MackanT/PBIxtractor@v2.3.0"
 # the library only
-pip install "pbixtractor @ git+https://github.com/MackanT/PBIxtractor@v2.2.0"
+pip install "pbixtractor @ git+https://github.com/MackanT/PBIxtractor@v2.3.0"
 ```
 
 PBIxtractor is not on PyPI, so install it from GitHub as above (pin a release tag). From a

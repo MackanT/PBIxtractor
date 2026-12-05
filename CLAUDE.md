@@ -306,6 +306,12 @@ src/pbixtractor/
                     null where unknown; a partition's own, a table's = its partitions',
                     deduplicated in order. SCHEMA_VERSION is still 2 (keys only added; every
                     existing key and value unchanged).
+                    2.3.0 (keys only, still version 2; for Ratatosk's model page): top-level
+                    "quality_rules" (Documentation.bpa_rules = bpa.rule_count: how many rules
+                    ran, checked or not) and "quality_not_checked" ([{rule_id, rule, category,
+                    severity, reason}] from bpa_not_checked; a custom rule: its id as rule,
+                    category/severity null) - both null when the BPA did not run - and each
+                    model role's "members" (as the model names them).
   lineage_html.py   write_lineage_html(path, documentation_to_dict(...)) → <name>_lineage.html:
                     one self-contained offline page (vanilla JS + SVG, data embedded as JSON with
                     no "<" at all; _render() inserts the data and the escaped title last, in one
@@ -955,6 +961,10 @@ src/pbixtractor/
                     "not checked"; a raising custom rule → not_checked "error: ..." + warning)
                     → (violations [BpaViolation
                     (defined here, with SEVERITIES and DEFAULT_BPA_RULES), most severe first], not_checked [(rule ID, reason)]).
+                    rule_count(model, rules_path, custom, disabled) = how many rules run_bpa runs
+                    with those arguments (built-ins not switched off, not in the model's ignore
+                    annotation, not above its compatibility level - the shared _left_out() -
+                    plus every custom rule); the JSON's quality_rules (2.3.0).
                     Rule metadata from data/BPARules.json (load_rules / rule_by_id, BpaRule);
                     each check is a hand port of the rule's Expression (quoted in a comment),
                     registered by rule ID in CHECKS via @check(id, requires=..., reason=...).
@@ -1195,7 +1205,12 @@ Partition.source_locations and `source_locations` (server, database, schema, ite
 each table and partition of the documentation JSON; SCHEMA_VERSION stays 2 (keys only added),
 and the workbooks, documentation.tsv, the lineage viewer and the catalog are unchanged. The
 version is in pyproject.toml, `__init__.__version__` and uv.lock's own entry; the README's
-install lines pin `@v2.2.0`.
+install lines pin the current version.
+**2.3.0** adds the rules not checked, the number of rules run and each role's members to the
+documentation JSON (keys only, SCHEMA_VERSION stays 2; json_report above), for Ratatosk's model
+page (its milestone 3b-2, decision Q184). bpa.rule_count() counts what run_bpa() runs, through
+the same _left_out() test; pipeline._best_practice_analyzer() returns it as a third value. The
+README's install lines pin `@v2.3.0`.
 
 Open, by owner priority:
 - **Catalog step 2 (owner, 2026-10-06), built 2026-10-06** (batch.py; automated tests only so
